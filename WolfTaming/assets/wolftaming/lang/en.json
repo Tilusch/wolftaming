@@ -1,4 +1,18 @@
 {
+    "claim-dog": "Claim dog",
+    "alreadyownsdog": "Remove your other dog’s collar before claiming this dog.",
+    "item-dogboneflute": "Dog bone flute",
+    "itemdesc-dogboneflute": "Right-click to call your dog. Choose a command with the tool mode key (default F), then Shift + right-click to give it. For Attack target, aim at the creature.",
+    "dogflute-selected": "Selected command: {0}",
+    "dogflute-accepted": "Dog command given: {0}.",
+    "dogflute-unavailable": "Your collared dog must be loaded to receive a command.",
+    "dogflute-attack-refused": "Aim at a valid creature while your dog is Protective or Aggressive.",
+    "dogcommand-neutral": "Neutral",
+    "dogcommand-passive": "Passive",
+    "dogcommand-protective": "Protective",
+    "dogcommand-aggressive": "Aggressive",
+    "dogcommand-attack": "Attack target",
+    "dogcommand-calloff": "Call off",
     "item-creature-dog-wolf-male": "Wolfdog (male)",
     "item-creature-dog-wolf-female": "Wolfdog (female)",
     "item-creature-dog-wolf-pup": "Wolfdog (pup)",
@@ -77,6 +91,6 @@
     "item-dogtoy": "Dog toy",
     "itemdesc-dogtoy": "Throw it! Your dog will love it.",
 
-    "wolftamingguide-title": "Taming guide: wolfes",
-    "wolftamingguide-text": "<strong>Taming guide: wolfes</strong>\n\nThis guide is an attempt to explain the taming mechanics introduced by the \"Wolf Taming\" mod.\n\nTo tame a wolf, you first need to kidnap a wolfpup. Once in your possession, start taming the pup by feeding it either bones or any type of raw meat. Whenever the pup receives food, you should get a chat message listing the current taming progress. When the taming progress reaches 100%, the wolf transforms into a dog.\nYou will notice a small indicator on how obedient your pet is when looking at it. Most commands will only be executed once a certain amount of obedience is reached.\n\nTo give commands to your newly acquired pet, crouch right-click on it and a dialogue listing all available commands will pop up.\n\nMost commands of the wolf are pretty straight forward. However the \"Stay\" command will not make your dog stay in that same place but instead give him a small circle of around 10 blocks to roam around freely.\n\nOnce tired, your dogs will prefer sleeping in pet cushions fitting their size. \n\nThere is a small variety of different dog collars to aid you in making your dog a little bit more dapper looking. The dog additionally is able to wear a small bagpack as well as armor and a helmet."
+    "wolftamingguide-title": "Wolf taming",
+    "wolftamingguide-text": "<strong>Raising a wolfdog</strong>\nRight-click a wild pup with a bone, raw bushmeat, redmeat or poultry. Offer one piece at a time and let it eat. After 12 portions it grows into an unclaimed wolfdog. A pup that matures first becomes a wild wolf. Trader and homebred pups keep their breed as they grow.\n\n<strong>Collars and equipment</strong>\nHold a dog collar, aim at the unclaimed adult’s neck and Ctrl + right-click. Your dog starts in Neutral and follows you. Each player can keep one collared dog alongside their elk. Ctrl + right-click the collar with another collar to swap, or with an empty hand to release the dog. Swapping to a scarf also releases it.\nCtrl + right-click the matching attachment point to put on or take off gear. Right-click the attached backpack to open its eight slots. Use an empty hand to detach it with its contents. Corgis have only the neck slot.\n\n<strong>Using the dog bone flute</strong>\nCraft it in one column with a bone above a stick and a knife below. Right-click to recall your dog with the elk’s flute mechanics. The dog must be loaded and within 1,000 blocks. A mortally wounded dog needs help where it fell.\nPress F (tool modes) and choose a command, then Shift + right-click to give it. The tooltip shows your selection. Passive stops all fighting. Neutral retaliates when the dog is hurt. Protective also defends you and assists against creatures you hit. Aggressive also hunts its usual prey. For Attack target, aim at a creature in Protective or Aggressive. Call off stops the chase and bite in any stance."
 }

@@ -1,7 +1,4 @@
-﻿using System;
-using System.Net.NetworkInformation;
-using System.Xml;
-using Vintagestory.API.Common;
+﻿using Vintagestory.API.Common;
 using Vintagestory.API.Server;
 using Vintagestory.GameContent;
 
@@ -14,6 +11,10 @@ namespace WolfTaming
             base.Start(api);
 
             api.RegisterItemClass("dogtoy", typeof(ItemDogToy));
+            api.RegisterItemClass("DogBoneFlute", typeof(ItemDogBoneFlute));
+            api.RegisterEntityBehaviorClass("wolftaming:dogmouth", typeof(BehaviorDogMouth));
+            DogEquipment.Register(api);
+            DogCombat.Register(api);
 
             AiTaskRegistry.Register<AiTaskPlayFetch>("playfetch");
             AiTaskRegistry.Register<AiTaskStayCloseToShepherd>("stayclosetoshepherd");
