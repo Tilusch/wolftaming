@@ -35,18 +35,21 @@ Give yourself items with `/giveitem <code>`.
 4. With a second player: they must get "This is not your dog." for every gear slot and for the backpack.
 
 ## 4. Flute
-1. Hold the Dog bone flute. Expect hints for right click (call), sneak + right click (attack target) and
-   F (stance / call off), and a letter icon for the current stance at the top of the screen
+1. Hold the Dog bone flute. Expect hints for right click (call), Shift + right click (attack target) and
+   F (stance / commands), and a letter icon for the current stance at the top of the screen
    (Pa, Ne, Pr, Ag).
-2. Press F. Expect five entries: Passive, Neutral, Protective, Aggressive and, on a second row, Call off.
+2. Press F. Expect six entries: Passive, Neutral, Protective, Aggressive and, on a second row, Call off
+   and Attack target.
    Pick Protective: expect "Your dog is now Protective." and the icon and the dog's info text to change.
 3. Walk 30 blocks away, right click. Expect the elk-call sound, the flute animation and the dog coming
    to you. A second click within 4 seconds does nothing.
 4. Own an elk as well (medallion). The bone flute must call only the elk, the Dog bone flute only the dog.
-5. Protective stance: sneak + right click while looking at a straw dummy 10 blocks away. Expect
+5. Protective stance: Shift + right click while looking at a straw dummy 10 blocks away. Expect
    "Your dog goes after: Straw dummy" and the dog attacking it with its bite animations. F, Call off:
    the dog stops and returns to you.
-6. Tie the dog to a fence with a rope and walk away. Expect it to stay.
+6. Ride your elk, look at the straw dummy, press F and choose Attack target. Expect the same attack without
+   being dismounted.
+7. Tie the dog to a fence with a rope and walk away. Expect it to stay.
 
 ## 5. Things to watch for
 - Dogs that had a name in an older world still show it; dogs without a name show their breed name.

@@ -58,6 +58,10 @@ namespace WolfTaming
             }
         }
 
+        private float PortionsEaten => entity.WatchedAttributes.GetTreeAttribute("hunger")?.GetFloat("saturation") ?? 0;
+
+        private bool IsFullyFed => showGrowProgress && portionsToGrow > 0 && PortionsEaten >= portionsToGrow;
+
         private bool IsFood(ItemStack held)
         {
             if (held?.Collectible?.Code == null) return false;
@@ -86,6 +90,9 @@ namespace WolfTaming
             handled = EnumHandling.PreventSubsequent;
 
             if (entity.World.Side != EnumAppSide.Server || !mouthSlot.Empty) return;
+
+            // A pup that has eaten enough is about to grow up. Food handed to it now would be lost with it.
+            if (IsFullyFed) return;
 
             ItemStack morsel = itemslot.TakeOut(1);
             if (morsel == null) return;
@@ -118,8 +125,31 @@ namespace WolfTaming
             base.GetInfoText(infotext);
             if (!showGrowProgress || portionsToGrow <= 0 || !entity.Alive) return;
 
-            float saturation = entity.WatchedAttributes.GetTreeAttribute("hunger")?.GetFloat("saturation") ?? 0;
-            infotext.AppendLine(Lang.Get("wolftaming:pupinfo-fed", (int)saturation, (int)portionsToGrow));
+            if (IsFullyFed)
+            {
+                // The vanilla grow check waits until the adult fits where the pup stands.
+                infotext.AppendLine(Lang.Get("wolftaming:pupinfo-ready"));
+            }
+            else
+            {
+                infotext.AppendLine(Lang.Get("wolftaming:pupinfo-fed", (int)PortionsEaten, (int)portionsToGrow));
+            }
+        }
+
+        public override void OnEntityDespawn(EntityDespawnData despawn)
+        {
+            // Growing up replaces the animal without the usual death handling, which would silently delete
+            // whatever it still carries in its mouth. Drop it instead.
+            if (entity.World.Side == EnumAppSide.Server && despawn != null && despawn.Reason == EnumDespawnReason.Expire)
+            {
+                ItemSlot mouthSlot = (entity as EntityAgent)?.LeftHandItemSlot;
+                if (mouthSlot != null && !mouthSlot.Empty)
+                {
+                    entity.World.SpawnItemEntity(mouthSlot.TakeOutWhole(), entity.Pos.XYZ.Add(0, 0.25, 0));
+                    mouthSlot.MarkDirty();
+                }
+            }
+            base.OnEntityDespawn(despawn);
         }
 
         public override WorldInteraction[] GetInteractionHelp(IClientWorldAccessor world, EntitySelection es, IClientPlayer player, ref EnumHandling handled)

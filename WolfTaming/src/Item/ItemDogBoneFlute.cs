@@ -16,14 +16,16 @@ namespace WolfTaming
     ///
     ///   Right click            - call the dog. This is the unchanged vanilla flute code: same sound, cooldown,
     ///                            range limit, health check and recall task as for an elk.
-    ///   Sneak + right click    - order the dog to attack the creature you are looking at (Protective/Aggressive).
-    ///   Tool mode key (F)      - choose the stance, or call the dog off.
+    ///   Shift + right click    - order the dog to attack the creature you are looking at (Protective/Aggressive).
+    ///   Tool mode key (F)      - choose the stance, call the dog off, or give the attack order from the menu
+    ///                            (Shift makes a rider dismount, the menu does not).
     ///
     /// Every command is validated and carried out on the server.
     /// </summary>
     public class ItemDogBoneFlute : ItemFlute
     {
         public const int CallOffToolMode = 4;
+        public const int AttackToolMode = 5;
         public const float AttackOrderLookRange = 24f;
         private const long CommandCooldownMs = 500;
 
@@ -45,14 +47,15 @@ namespace WolfTaming
                 new SkillItem() { Code = new AssetLocation("wolftaming", "stance-neutral"), Name = Lang.Get("wolftaming:dogstance-neutral") },
                 new SkillItem() { Code = new AssetLocation("wolftaming", "stance-protective"), Name = Lang.Get("wolftaming:dogstance-protective") },
                 new SkillItem() { Code = new AssetLocation("wolftaming", "stance-aggressive"), Name = Lang.Get("wolftaming:dogstance-aggressive") },
-                new SkillItem() { Code = new AssetLocation("wolftaming", "calloff"), Name = Lang.Get("wolftaming:dogcommand-calloff"), Linebreak = true }
+                new SkillItem() { Code = new AssetLocation("wolftaming", "calloff"), Name = Lang.Get("wolftaming:dogcommand-calloff"), Linebreak = true },
+                new SkillItem() { Code = new AssetLocation("wolftaming", "attack"), Name = Lang.Get("wolftaming:dogcommand-attack") }
             };
 
             if (api is ICoreClientAPI capi)
             {
                 // Letter icons for the tool mode menu and the HUD. They are decoration: if drawing one fails,
                 // the menu still works with its hover texts.
-                string[] letters = { "Pa", "Ne", "Pr", "Ag", "X" };
+                string[] letters = { "Pa", "Ne", "Pr", "Ag", "X", "At" };
                 try
                 {
                     for (int i = 0; i < toolModes.Length; i++) toolModes[i].WithLetterIcon(capi, letters[i]);
@@ -135,11 +138,12 @@ namespace WolfTaming
                 return;
             }
 
-            // Sneaking: an attack order. Always claim the click so it does not fall through to the dog's
+            // Shift held: an attack order. Always claim the click so it does not fall through to the dog's
             // gear slots or to whatever else is under the crosshair.
             handling = EnumHandHandling.PreventDefault;
 
             if (api.Side != EnumAppSide.Server) return;
+            if (!firstEvent) return;       // holding the button down is one order, not one every few ticks
             if ((byEntity as EntityPlayer)?.Player is not IServerPlayer player) return;
 
             long now = api.World.ElapsedMilliseconds;
@@ -223,7 +227,13 @@ namespace WolfTaming
             // The client only sends the request. The dog's stance is changed by the server and comes back
             // through the dog's synced attributes.
             if (byPlayer is not IServerPlayer player) return;
-            if (toolMode < 0 || toolMode > CallOffToolMode) return;
+            if (toolMode < 0 || toolMode > AttackToolMode) return;
+
+            if (toolMode == AttackToolMode)
+            {
+                OrderAttack(player);
+                return;
+            }
 
             EntityBehaviorDogCompanion companion = ResolveCompanion(player);
             if (companion == null) return;

@@ -241,6 +241,24 @@ namespace WolfTamingTest
                 stillLoaded && ownerDist > 1000 && !Recalling(elk) && !Recalling(dog) && elk.Pos.XYZ.DistanceTo(elkBefore) < 8 && dog.Pos.XYZ.DistanceTo(dogBefore) < 8,
                 "loaded=" + stillLoaded + " ownerDist=" + ownerDist.ToString("0") + " elkMoved=" + elk.Pos.XYZ.DistanceTo(elkBefore).ToString("0.0") + " dogMoved=" + dog.Pos.XYZ.DistanceTo(dogBefore).ToString("0.0"));
 
+            // ---------------------------------------------------------------- giving the dog up ends a call that is under way
+            foreach (var w in MoveTo(a, spot)) yield return w;
+            ResetRecall(elk, elkPen); ResetRecall(dog, dogPen);
+            yield return Wait.Ms(4500);
+            foreach (var w in Hold(a, dogFlute)) yield return w;
+            foreach (var w in UseHeldItem(a)) yield return w;
+            yield return Wait.Until_(() => Recalling(dog), 3000);
+            bool wasRecalling = Recalling(dog);
+            a.Chat("/wolftaming release");
+            yield return Wait.For("releasing the dog stops its recall at once", () => wasRecalling && OwnerUid(dog) == null && !Recalling(dog), 3000);
+            Vec3d whereReleased = dog.Pos.XYZ;
+            yield return Wait.Ms(5000);
+            Check("the released dog does not keep coming to its former owner", !Recalling(dog) && dog.Pos.XYZ.DistanceTo(whereReleased) < 10 && RecallTask(dog).allowTeleportCount == 0, "moved " + dog.Pos.XYZ.DistanceTo(whereReleased).ToString("0.0"));
+            foreach (var w in Equip(a, dog, Collar2, "CollarAP")) yield return w;
+            Check("the owner claims the dog again for the remaining checks", OwnerUid(dog) == a.Uid);
+            ClearHotbar(a);
+            elkFlute = Give(a, ElkFlute); dogFlute = Give(a, DogFlute);
+
             // ---------------------------------------------------------------- mortally wounded animals do not answer
             foreach (var w in MoveTo(a, spot)) yield return w;
             ResetRecall(elk, elkPen); ResetRecall(dog, dogPen);
@@ -296,6 +314,8 @@ namespace WolfTamingTest
 
             foreach (var w in LeaveAll()) yield return w;
         }
+
+        static bool HoldFollow(IAiTask t) => t.GetType().Name != "AiTaskDogFollowOwner";
 
         /// <summary>Ordinary travel: the dog follows its owner on foot, without teleports, and only its owner.</summary>
         IEnumerator<Wait> Scenario_follow()
@@ -358,8 +378,30 @@ namespace WolfTamingTest
             yield return Wait.Ms(3000);
             Check("the dog stays with its owner when another player walks off", dog.Pos.DistanceTo(a.Entity.Pos) < 12 && dog.Pos.DistanceTo(b.Entity.Pos) > 15, "to owner " + dog.Pos.DistanceTo(a.Entity.Pos).ToString("0.0"));
 
-            // collar off: following and command access end
+            // a flute call must not leave the dog stuck in the slow recall once it has arrived
             int flute = Give(a, DogFlute);
+            Vec3d callFrom = Ground(a.Entity.Pos.X - 30, a.Entity.Pos.Z + 20);
+            Tasks(dog).OnShouldExecuteTask += HoldFollow;
+            foreach (var w in MoveTo(a, callFrom)) yield return w;
+            foreach (var w in Hold(a, flute)) yield return w;
+            foreach (var w in UseHeldItem(a)) yield return w;
+            yield return Wait.For("flute call from 36 blocks starts the recall", () => Recalling(dog), 3000);
+            yield return Wait.For("the called dog arrives", () => dog.Pos.DistanceTo(a.Entity.Pos) < 5 && !Recalling(dog), 60000);
+            Tasks(dog).OnShouldExecuteTask -= HoldFollow;
+            bool recallAgain = false; bool followSeen = false; farthest = 0;
+            listener = sapi.Event.RegisterGameTickListener(dt =>
+            {
+                recallAgain |= Recalling(dog); followSeen |= TaskActive(dog, "AiTaskDogFollowOwner");
+                farthest = Math.Max(farthest, dog.Pos.DistanceTo(a.Entity.Pos));
+            }, 50);
+            Vec3d walkFrom = a.Entity.Pos.XYZ;
+            for (int i = 1; i <= 60; i++) { a.SendPosition(walkFrom.X + i, walkFrom.Y, walkFrom.Z); yield return Wait.Ms(250); }
+            yield return Wait.Ms(1500);
+            sapi.Event.UnregisterGameTickListener(listener);
+            Check("walking on right after the dog arrived: it follows at its normal pace, the recall does not start again", !recallAgain && followSeen && farthest < 25 && dog.Pos.DistanceTo(a.Entity.Pos) < 12,
+                "recallAgain=" + recallAgain + " followSeen=" + followSeen + " farthest=" + farthest.ToString("0.0"));
+
+            // collar off: following and command access end
             foreach (var w in Strip(a, dog, "CollarAP")) yield return w;
             Check("collar removed, dog released", OwnerUid(dog) == null);
             Vec3d from = a.Entity.Pos.XYZ;

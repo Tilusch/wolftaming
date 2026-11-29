@@ -36,6 +36,8 @@ namespace WolfTaming
         private bool recallActive;
         private long recallBlocksCombatUntilMs;
         private long recallSelfStartMs = long.MinValue / 2;
+        private bool recallStartedByFlute;
+        private bool recallArrived;
 
         /// <summary>For this long after a flute call the dog does nothing but come: no fighting at all.</summary>
         private const long RecallGraceMs = 6000;
@@ -110,12 +112,13 @@ namespace WolfTaming
 
             // The vanilla task starts in two ways: the flute starts it directly, and for a while after that it
             // may start again on its own. Only its own restarts pass through OnShouldExecuteTask just before.
-            bool startedByFlute = now - recallSelfStartMs > 50 || now < recallSelfStartMs;
+            recallStartedByFlute = now - recallSelfStartMs > 50 || now < recallSelfStartMs;
             recallSelfStartMs = long.MinValue / 2;
 
-            if (startedByFlute)
+            if (recallStartedByFlute)
             {
                 // A call: whatever the dog was fighting is forgotten, and for a few seconds it only comes.
+                recallArrived = false;
                 Disengage(false);
                 recallBlocksCombatUntilMs = now + RecallGraceMs;
             }
@@ -127,10 +130,22 @@ namespace WolfTaming
             if (task is AiTaskComeToOwner)
             {
                 recallActive = false;
-                // Back with its owner, the dog starts with a clean slate: something that snapped at it on the
-                // way does not send it running off again. Only a new hit starts a new fight.
-                selfAttackers.Clear();
-                ClearOrder();
+
+                // Did the run end because the dog reached its owner? From then on ordinary following keeps it
+                // close, so the vanilla task's automatic re-runs are no longer wanted (see OnShouldExecuteTask).
+                Entity owner = (sapi?.World.PlayerByUid(OwnerUid ?? "") as IServerPlayer)?.Entity;
+                if (owner != null && owner.Pos.Dimension == entity.Pos.Dimension && entity.Pos.SquareDistanceTo(owner.Pos) <= 5 * 5)
+                {
+                    recallArrived = true;
+                }
+
+                if (recallStartedByFlute)
+                {
+                    // Back with its owner, the dog starts with a clean slate: something that snapped at it on
+                    // the way does not send it running off again. Only a new hit starts a new fight.
+                    selfAttackers.Clear();
+                    ClearOrder();
+                }
                 huntSuppressedUntilMs = Math.Max(huntSuppressedUntilMs, now + huntPauseMs);
             }
             else if (task is AiTaskDogMeleeAttack || task is AiTaskDogSeekEntity)
@@ -143,10 +158,16 @@ namespace WolfTaming
         {
             if (task is AiTaskComeToOwner)
             {
-                // After a flute call the vanilla recall task may restart on its own for a short while.
-                // An explicit attack order given after the recall takes precedence over those restarts.
-                // A new flute call is not affected: it bypasses this check.
-                if (HasActiveOrder()) return false;
+                // A flute call starts the vanilla recall directly and never comes through here. What does come
+                // through here are the vanilla task's own re-runs: for 20 seconds after every start it may
+                // start again, and every re-run renews those 20 seconds. On an elk that is harmless. A dog has
+                // faster ordinary following and may be in a fight, both of which the recall would keep
+                // interrupting. So the re-runs are kept only for what they are needed for, another try after
+                // a run that did not get the dog to its owner, and are skipped
+                //   - once a run has brought the dog to its owner (following takes over),
+                //   - while the dog is fighting or has a reason to, and
+                //   - while an attack order given after the call is in force.
+                if (recallArrived || HasActiveOrder() || IsFightingNow() || GetPriorityTarget() != null) return false;
                 recallSelfStartMs = entity.World.ElapsedMilliseconds;
             }
             return true;
@@ -185,6 +206,16 @@ namespace WolfTaming
                     && EffectiveStance == EnumDogStance.Aggressive
                     && entity.World.ElapsedMilliseconds >= huntSuppressedUntilMs;
             }
+        }
+
+        private bool IsFightingNow()
+        {
+            if (taskManager == null) return false;
+            foreach (IAiTask task in taskManager.ActiveTasksBySlot)
+            {
+                if (task is AiTaskDogMeleeAttack || task is AiTaskDogSeekEntity) return true;
+            }
+            return false;
         }
 
         private bool HasActiveOrder()
@@ -341,6 +372,14 @@ namespace WolfTaming
         {
             if (sapi == null || damage <= 0 || damageSource == null || damageSource.Type == EnumDamageType.Heal) return;
 
+            // As before: an owned dog that is down (mortally wounded) cannot be finished off while it waits
+            // for its owner to heal it. This behavior is listed before "mortallywoundable" and "health".
+            if (OwnerUid != null && entity.GetBehavior<EntityBehaviorMortallyWoundable>()?.HealthState == EnumEntityHealthState.MortallyWounded)
+            {
+                damage = 0;
+                return;
+            }
+
             Entity cause = damageSource.GetCauseEntity();
             if (cause == null || cause.EntityId == entity.EntityId) return;
 
@@ -451,6 +490,20 @@ namespace WolfTaming
         {
             entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)EnumDogStance.Neutral);
             Disengage(false);
+
+            // A call that is still under way ends with the ownership: a released dog neither keeps walking
+            // to its former owner nor gets teleported to them.
+            if (taskManager == null) return;
+            foreach (IAiTask task in taskManager.AllTasks)
+            {
+                if (task is AiTaskComeToOwner recall) recall.allowTeleportCount = 0;
+            }
+            for (int slot = 0; slot < AiTaskManager.ActiveTasksSlotsNumber; slot++)
+            {
+                if (taskManager.ActiveTasksBySlot[slot] is AiTaskComeToOwner) taskManager.StopTask(slot);
+            }
+            recallActive = false;
+            recallArrived = false;
         }
 
         private bool IsMortallyWounded()

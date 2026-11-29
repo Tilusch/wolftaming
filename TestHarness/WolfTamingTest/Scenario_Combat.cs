@@ -153,6 +153,29 @@ namespace WolfTamingTest
             foreach (var w in CallOff(a, fa)) yield return w;
             x5.Die(EnumDespawnReason.Removed);
 
+            // Attack target from the tool mode menu (no modifier key, works from the saddle)
+            Entity xm = Dummy(near(8, -6));
+            yield return Wait.Ms(600);
+            foreach (var w in Hold(a, fa)) yield return w;
+            a.LookAt(xm.Pos.XYZ.Add(0, 1.2, 0));
+            yield return Wait.Ms(650);
+            int goesAfter = MessageCount(a, "goes after");
+            a.SetToolMode(5);
+            yield return Wait.For("Attack target from the tool mode menu sends the dog after the creature in sight", () => CombatTarget(dog) == xm, 4000);
+            Check("the menu order is confirmed and leaves the stance unchanged", MessageCount(a, "goes after") == goesAfter + 1 && Stance(dog) == 2);
+            foreach (var w in CallOff(a, fa)) yield return w;
+            // a held mouse button repeats the use without being a new click: that must not repeat the order
+            a.Key(EnumEntityAction.ShiftKey, true);
+            yield return Wait.Ms(650);
+            goesAfter = MessageCount(a, "goes after");
+            a.HandInteraction(EnumHandInteractNw.StartHeldItemUse, EnumHandInteract.HeldItemInteract, null, -1, false, 0);
+            yield return Wait.Ms(400);
+            a.HandInteraction(EnumHandInteractNw.StopHeldItemUse, EnumHandInteract.HeldItemInteract, null, -1, false, 1);
+            a.Key(EnumEntityAction.ShiftKey, false);
+            yield return Wait.Ms(200);
+            Check("a repeat of a held button (not a new click) gives no new attack order", MessageCount(a, "goes after") == goesAfter && !Fighting(dog));
+            xm.Die(EnumDespawnReason.Removed);
+
             // ================================================================ ATTACK TARGET and CALL OFF during a pursuit
             foreach (var w in MoveTo(a, home)) yield return w;
             yield return Wait.Until_(() => dog.Pos.DistanceTo(a.Entity.Pos) < 7, 15000);

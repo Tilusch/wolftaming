@@ -6,9 +6,9 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 ![Thumbnail](Thumbnail.png)
 
 ## Raising a wolfdog
-- Find a wild wolf pup and feed it. Right click the pup with a bone or with raw bushmeat, redmeat or poultry to put the food into its mouth. It needs about one in-game hour between meals. It also eats raw meat lying on the ground near it.
-- Look at the pup to see how many portions it has eaten. After 12 portions it grows up at once into an adult wolfdog that does not belong to anyone yet.
-- A pup that is not fed enough grows into an ordinary wild wolf after 14 days.
+- Find a wild wolf pup and feed it. Pups run from people, so fence it in or catch it in a basket trap first. Right click the pup with a bone or with raw bushmeat, redmeat or poultry to put the food into its mouth. It needs about one in-game hour between meals. It also eats raw meat lying on the ground near it.
+- Look at the pup to see how many portions it has eaten. After 12 portions it grows up within moments into an adult wolfdog that does not belong to anyone yet. It needs about 2 x 2 blocks of free space to do so.
+- A pup that is not fed enough grows into an ordinary wild wolf 14 days after its birth. A pup released from a basket trap gets more time (the vanilla rule for hand-raised animals).
 - Pups bought from traders or born to your dogs grow into adults of their own breed after 14 days, fed or not.
 
 ## Making a dog yours
@@ -26,7 +26,7 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 
 ## Following and calling
 - A collared dog follows its owner on its own and returns after a fight. It always walks and never teleports while following. To make it stay somewhere, tie it up with a rope.
-- The **Dog Bone Flute** (knife + bone + rope in the crafting grid, the knife is kept) calls your dog with a plain right click. It is the vanilla bone flute pointed at dogs, so the rules are the elk's: the dog must be loaded and within 1000 blocks, it walks to you, it is moved to your side only if it is stuck or more than 200 blocks away, and the flute pauses 4 seconds between calls. A called dog walks at the elk's recall pace (`movespeed` 0.019 of the `cometoowner` task in `dog-adult.json`), which is slower than its normal following, so wait for it.
+- The **Dog Bone Flute** (knife + bone + rope in the crafting grid, the knife is kept) calls your dog with a plain right click. It is the vanilla bone flute pointed at dogs, so the rules are the elk's: the dog must be loaded and within 1000 blocks, it walks to you, it is moved to your side only if it is stuck or more than 200 blocks away, and the flute pauses 4 seconds between calls. A called dog walks at the elk's recall pace (`movespeed` 0.019 of the `cometoowner` task in `dog-adult.json`), which is slower than its normal following, so wait for it. Once it has reached you it follows normally again.
 - The bone flute calls only your elk and the Dog Bone Flute only your dog.
 
 ## Stances and commands
@@ -35,8 +35,8 @@ All commands use the Dog Bone Flute in your hand.
 | Input | What it does |
 |---|---|
 | Right click | Call your dog (also makes it drop its current fight) |
-| Sneak + right click while looking at a creature | **Attack target**, up to 24 blocks away. Needs the Protective or Aggressive stance |
-| Tool mode key (F by default) | Choose the stance, or **Call off** |
+| Shift + right click while looking at a creature | **Attack target**, up to 24 blocks away. Needs the Protective or Aggressive stance |
+| Tool mode key (F by default) | Choose the stance, **Call off**, or **Attack target** (the creature you are looking at; use this while riding, because Shift dismounts) |
 
 | Stance | Behavior |
 |---|---|
@@ -49,6 +49,7 @@ All commands use the Dog Bone Flute in your hand.
 - **Call off** works in every stance. It stops the chase and cancels a bite that has not landed yet. A dog that is hurt again afterwards still defends itself; choose Passive to keep it out of a fight completely.
 - A dog never attacks its owner or its owner's elk. It fights other players and their animals only on servers that allow PvP.
 - Pups do not fight.
+- A collared dog that is struck down is badly wounded instead of killed and takes no further damage. Heal it within a day.
 
 ## Good to know
 - Feed adult dogs the same way as pups. Well-fed females have pups when a male of the same breed is close by.

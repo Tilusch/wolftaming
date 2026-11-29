@@ -153,6 +153,47 @@ namespace WolfTamingTest
             }
             Check("no wild adult wolf appeared from the fed pup", sapi.World.GetEntitiesAround(home, 40, 10, e => e.Code.Path.StartsWith("wolf-eurasian-adult")).Length == 0);
 
+            // ---------------------------------------------------------------- 1b. a fed pup without room waits, and wastes no food
+            Vec3d pit = Ground(home.X - 6, home.Z + 8);
+            Block stone = sapi.World.GetBlock(new AssetLocation("game:rock-granite"));
+            var pitWalls = new List<BlockPos>();
+            int px = (int)pit.X, py = (int)pit.Y, pz = (int)pit.Z;
+            foreach (var off in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } })
+            {
+                for (int h = 0; h < 3; h++)      // pups step up one block, so the pen is three high
+                {
+                    var bp = new BlockPos(px + off[0], py + h, pz + off[1], 0);
+                    sapi.World.BlockAccessor.SetBlock(stone.Id, bp);
+                    pitWalls.Add(bp);
+                }
+            }
+            Entity pitPup = Spawn("game:wolf-eurasian-baby-female", new Vec3d(px + 0.5, py, pz + 0.5), "pitpup");
+            long pitPupId = pitPup.EntityId;
+            yield return Wait.Ms(1200);
+            int extra = Give(a, "game:redmeat-raw", 16);
+            for (int n = 1; n <= portions && pitPup.Alive; n++)
+            {
+                foreach (var w in FeedOnce(a, pitPup, extra, n, null)) yield return w;
+                cal.Add(2f);
+                yield return Wait.Ms(200);
+            }
+            yield return Wait.Ms(4500);
+            Check("a fully fed pup that has no room for an adult stays a pup for now", sapi.World.GetEntityById(pitPupId) != null && Saturation(pitPup) >= portions, Saturation(pitPup).ToString());
+            int extraBefore = Hotbar(a, extra).StackSize;
+            foreach (var w in Hold(a, extra)) yield return w;
+            foreach (var w in StandNextTo(a, pitPup)) yield return w;
+            foreach (var w in Click(a, pitPup)) yield return w;
+            yield return Wait.Ms(400);
+            Check("more food offered to a fully fed pup is not taken", Hotbar(a, extra).StackSize == extraBefore && Mouth(pitPup).Empty);
+            foreach (var bp in pitWalls) sapi.World.BlockAccessor.SetBlock(0, bp);
+            yield return Wait.For("once it has room the fully fed pup grows up", () => sapi.World.GetEntityById(pitPupId) == null, 12000);
+            var pitDog = sapi.World.GetEntitiesAround(pit, 12, 6, e => e.Code.ToString() == "wolftaming:dog-wolf-female").FirstOrDefault();
+            Check("a fed female pup becomes wolftaming:dog-wolf-female", pitDog != null);
+            pitDog?.Die(EnumDespawnReason.Removed);
+            ClearHotbar(a);
+            bones = Give(a, "game:bone", 8); redmeat = Give(a, "game:redmeat-raw", 4); bushmeat = Give(a, "game:bushmeat-raw", 3); poultry = Give(a, "game:poultry-raw", 3);
+            menu = new[] { bones, redmeat, bushmeat, poultry };
+
             // ---------------------------------------------------------------- 2. unfed and under-fed wild pups grow into wild wolves;
             //                                                                     dog pups grow into adults of their own breed
             Entity partial = Spawn("game:wolf-eurasian-baby-female", Ground(home.X + 3, home.Z + 2), "partialpup");
