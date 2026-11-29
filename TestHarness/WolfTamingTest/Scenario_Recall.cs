@@ -86,6 +86,11 @@ namespace WolfTamingTest
             Check("A owns an elk (medallion) and a dog (collar)", Record(a, ElkGroup)?.EntityId == elk.EntityId && Record(a, DogGroup)?.EntityId == dog.EntityId);
             int elkFlute = Give(a, ElkFlute), dogFlute = Give(a, DogFlute);
 
+            // Test staging: a collared dog walks after its owner on its own (that is the 'follow' scenario).
+            // To compare the flute recall with the elk's in isolation, ordinary following is held back here
+            // through the task manager's public veto event. Nothing else about the dog is changed.
+            Tasks(dog).OnShouldExecuteTask += t => t.GetType().Name != "AiTaskDogFollowOwner";
+
             // ---------------------------------------------------------------- configuration and conditions
             var es = RecallSettings(elk); var ds = RecallSettings(dog);
             Note("recallSettingsElk", es);
@@ -102,11 +107,10 @@ namespace WolfTamingTest
                 && Tasks(dog).AllTasks.Where(t => t.GetType().Name == "AiTaskDogFollowOwner").All(t => !(bool)Field(t, "allowTeleport") && (int)Field(t, "allowTeleportCount") == 0));
 
             // ---------------------------------------------------------------- clear path; each flute calls only its own animal
-            // 60 blocks is outside the dog's ordinary follow range (40), so only a flute can bring it here.
             Vec3d spot = Ground(camp.X + 65, camp.Z);
             foreach (var w in MoveTo(a, spot)) yield return w;
             yield return Wait.Ms(3000);
-            Check("at 60 blocks the dog does not come on its own (outside follow range)", dog.Pos.DistanceTo(a.Entity.Pos) > 50 && !Recalling(dog), dog.Pos.DistanceTo(a.Entity.Pos).ToString("0.0"));
+            Check("before any flute is played both animals are 60 blocks away and not being recalled", dog.Pos.DistanceTo(a.Entity.Pos) > 50 && elk.Pos.DistanceTo(a.Entity.Pos) > 50 && !Recalling(dog) && !Recalling(elk), dog.Pos.DistanceTo(a.Entity.Pos).ToString("0.0"));
 
             foreach (var w in Hold(a, elkFlute)) yield return w;
             long t0 = sapi.World.ElapsedMilliseconds;
@@ -332,6 +336,20 @@ namespace WolfTamingTest
             Note("follow", new { farthestBehind = farthest, biggestStepPerTick = biggestStep, recallTaskUsed = recallSeen, dogSpeedTask = "dogfollowowner" });
             Check("the dog kept up while travelling (never more than 40 blocks behind)", farthest < 40, farthest.ToString("0.0"));
             Check("following never teleports and never uses the flute recall task", biggestStep < 3 && !recallSeen, "biggest step " + biggestStep.ToString("0.00"));
+
+            // the owner gets far ahead (faster than the dog can run): the dog still catches up on foot
+            biggestStep = 0; last = dog.Pos.XYZ; recallSeen = false;
+            listener = sapi.Event.RegisterGameTickListener(dt =>
+            {
+                biggestStep = Math.Max(biggestStep, dog.Pos.XYZ.DistanceTo(last)); last = dog.Pos.XYZ;
+                recallSeen |= Recalling(dog);
+            }, 50);
+            Vec3d ahead = Ground(a.Entity.Pos.X + 75, a.Entity.Pos.Z);
+            foreach (var w in MoveTo(a, ahead)) yield return w;
+            double gap = dog.Pos.DistanceTo(a.Entity.Pos);
+            yield return Wait.For("owner 75 blocks ahead: the dog catches up on foot", () => dog.Pos.DistanceTo(a.Entity.Pos) < 6, 60000);
+            sapi.Event.UnregisterGameTickListener(listener);
+            Check("catching up from 75 blocks used no teleport and no recall", gap > 60 && biggestStep < 3 && !recallSeen, "gap " + gap.ToString("0.0") + ", biggest step " + biggestStep.ToString("0.00"));
 
             // it follows its owner, not somebody else
             Vec3d here = a.Entity.Pos.XYZ;

@@ -34,6 +34,11 @@ namespace WolfTaming
         private long huntSuppressedUntilMs;
         private long lastCombatMs = long.MinValue / 2;
         private bool recallActive;
+        private long recallBlocksCombatUntilMs;
+        private long recallSelfStartMs = long.MinValue / 2;
+
+        /// <summary>For this long after a flute call the dog does nothing but come: no fighting at all.</summary>
+        private const long RecallGraceMs = 6000;
 
         private ICoreServerAPI sapi;
         private DogOwnerEvents ownerEvents;
@@ -98,12 +103,21 @@ namespace WolfTaming
 
         private void OnTaskStarted(IAiTask task)
         {
-            // The vanilla flute starts this task directly. Whatever the dog was fighting is forgotten, so
-            // nothing stale can drag it away again once it has come back.
-            if (task is AiTaskComeToOwner)
+            if (!(task is AiTaskComeToOwner)) return;
+
+            long now = entity.World.ElapsedMilliseconds;
+            recallActive = true;
+
+            // The vanilla task starts in two ways: the flute starts it directly, and for a while after that it
+            // may start again on its own. Only its own restarts pass through OnShouldExecuteTask just before.
+            bool startedByFlute = now - recallSelfStartMs > 50 || now < recallSelfStartMs;
+            recallSelfStartMs = long.MinValue / 2;
+
+            if (startedByFlute)
             {
-                recallActive = true;
+                // A call: whatever the dog was fighting is forgotten, and for a few seconds it only comes.
                 Disengage(false);
+                recallBlocksCombatUntilMs = now + RecallGraceMs;
             }
         }
 
@@ -113,6 +127,10 @@ namespace WolfTaming
             if (task is AiTaskComeToOwner)
             {
                 recallActive = false;
+                // Back with its owner, the dog starts with a clean slate: something that snapped at it on the
+                // way does not send it running off again. Only a new hit starts a new fight.
+                selfAttackers.Clear();
+                ClearOrder();
                 huntSuppressedUntilMs = Math.Max(huntSuppressedUntilMs, now + huntPauseMs);
             }
             else if (task is AiTaskDogMeleeAttack || task is AiTaskDogSeekEntity)
@@ -123,10 +141,14 @@ namespace WolfTaming
 
         private bool OnShouldExecuteTask(IAiTask task)
         {
-            // After a flute call the vanilla recall task may restart on its own for a short while.
-            // An explicit attack order given after the recall takes precedence over those restarts.
-            // A new flute call is not affected: it bypasses this check.
-            if (task is AiTaskComeToOwner && HasActiveOrder()) return false;
+            if (task is AiTaskComeToOwner)
+            {
+                // After a flute call the vanilla recall task may restart on its own for a short while.
+                // An explicit attack order given after the recall takes precedence over those restarts.
+                // A new flute call is not affected: it bypasses this check.
+                if (HasActiveOrder()) return false;
+                recallSelfStartMs = entity.World.ElapsedMilliseconds;
+            }
             return true;
         }
 
@@ -136,7 +158,7 @@ namespace WolfTaming
 
         public bool CombatPossible
         {
-            get { return sapi != null && entity.Alive && !recallActive && EffectiveStance != EnumDogStance.Passive; }
+            get { return sapi != null && entity.Alive && entity.World.ElapsedMilliseconds >= recallBlocksCombatUntilMs && EffectiveStance != EnumDogStance.Passive; }
         }
 
         /// <summary>True while a pursuit or bite is running, and for a moment after, so following does not interrupt a fight.</summary>
@@ -159,6 +181,7 @@ namespace WolfTaming
             get
             {
                 return CombatPossible
+                    && !recallActive
                     && EffectiveStance == EnumDogStance.Aggressive
                     && entity.World.ElapsedMilliseconds >= huntSuppressedUntilMs;
             }
@@ -236,14 +259,15 @@ namespace WolfTaming
         {
             if (sapi == null || e == null || !entity.Alive || e.EntityId == entity.EntityId) return EnumDogTargetReason.None;
             if (!IsCombatant(e) || e.Pos.Dimension != entity.Pos.Dimension) return EnumDogTargetReason.None;
-            if (recallActive) return EnumDogTargetReason.None;
+
+            long now = entity.World.ElapsedMilliseconds;
+            if (now < recallBlocksCombatUntilMs) return EnumDogTargetReason.None;
 
             string ownerUid = OwnerUid;
             EnumDogStance stance = ownerUid == null ? EnumDogStance.Neutral : Stance;
             if (stance == EnumDogStance.Passive) return EnumDogTargetReason.None;
             if (IsProtectedFromDog(e, ownerUid)) return EnumDogTargetReason.None;
 
-            long now = entity.World.ElapsedMilliseconds;
             bool takesOwnerSide = ownerUid != null && stance >= EnumDogStance.Protective;
 
             if (takesOwnerSide && orderedTargetId == e.EntityId && now < orderedUntilMs) return EnumDogTargetReason.Ordered;
@@ -256,7 +280,7 @@ namespace WolfTaming
                 if (IsFresh(ownerEvents.HitByPlayerAtMs(ownerUid, e.EntityId), now)) return EnumDogTargetReason.OwnerAssist;
             }
 
-            if (stance == EnumDogStance.Aggressive && now >= huntSuppressedUntilMs && IsHuntSpecies(e)) return EnumDogTargetReason.Hunt;
+            if (stance == EnumDogStance.Aggressive && !recallActive && now >= huntSuppressedUntilMs && IsHuntSpecies(e)) return EnumDogTargetReason.Hunt;
 
             return EnumDogTargetReason.None;
         }
@@ -395,6 +419,7 @@ namespace WolfTaming
                 }
                 recallActive = false;
             }
+            recallBlocksCombatUntilMs = 0;
 
             orderedTargetId = target.EntityId;
             orderedUntilMs = now + orderDurationMs;

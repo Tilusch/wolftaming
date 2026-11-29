@@ -218,9 +218,12 @@ namespace WolfTamingTest
             foreach (var w in UseHeldItem(a)) yield return w;         // plain use: the vanilla recall
             yield return Wait.For("flute during a pursuit: the vanilla recall takes over", () => Recalling(dog) && !Fighting(dog), 3000);
             Check("the dog was pursuing when it was called", pursuing);
+            // the old target gets one more hit in on the retreating dog
+            yield return Wait.Ms(1500);
+            Hurt(dog, x8, 0.5f);
             yield return Wait.For("recalled dog comes back to its owner", () => dog.Pos.DistanceTo(a.Entity.Pos) < 6, 40000);
             foreach (var w in Observe(dog, x8, 14000, (f, l) => { fought = f; loss = l; })) yield return w;
-            Check("after the recall the old target does not pull the dog away again", !fought && loss <= 0 && Health(x8) >= x8Before && dog.Pos.DistanceTo(a.Entity.Pos) < 12, "fought=" + fought + " loss=" + loss + " distToOwner=" + dog.Pos.DistanceTo(a.Entity.Pos).ToString("0.0"));
+            Check("after the recall the old target does not pull the dog away again, even though it hit the retreating dog", !fought && loss <= 0 && Health(x8) >= x8Before && dog.Pos.DistanceTo(a.Entity.Pos) < 12, "fought=" + fought + " loss=" + loss + " distToOwner=" + dog.Pos.DistanceTo(a.Entity.Pos).ToString("0.0"));
             x8.Die(EnumDespawnReason.Removed);
 
             // ================================================================ AGGRESSIVE (players in creative so the monster ignores them)

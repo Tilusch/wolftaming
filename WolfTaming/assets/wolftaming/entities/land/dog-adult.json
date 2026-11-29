@@ -704,7 +704,6 @@
                             "*": 2
                         },
                         "maxDistance": 15,
-                        "searchRange": 40,
                         "animation": "Run"
                     },
                     {
@@ -713,8 +712,8 @@
                         "movespeed": 0.02,
                         "animationSpeed": 2,
                         "maxDistance": 8,
-                        "searchRange": 20,
-                        "animation": "Trot"
+                        "animation": "Trot",
+                        "maxFollowDistance": 20
                     },
                     {
                         "code": "playfetch",
