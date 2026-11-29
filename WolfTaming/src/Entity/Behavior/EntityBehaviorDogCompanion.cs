@@ -351,10 +351,21 @@ namespace WolfTaming
             if (!IsOwnedBy(byPlayer)) return "notyourdog";
             if (!entity.Alive) return "notavailable";
 
+            EnumDogStance previous = Stance;
             entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)stance);
 
             if (stance < EnumDogStance.Protective) ClearOrder();
-            if (stance == EnumDogStance.Passive) Disengage(false);
+            if (stance == EnumDogStance.Passive)
+            {
+                Disengage(false);
+            }
+            else if (previous == EnumDogStance.Passive)
+            {
+                // Whatever happened while the dog was passive stays forgiven: leaving Passive must not
+                // start a fight over an old hit.
+                selfAttackers.Clear();
+                ignoreEventsBeforeMs = entity.World.ElapsedMilliseconds;
+            }
             return null;
         }
 

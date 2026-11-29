@@ -39,15 +39,29 @@ namespace WolfTaming
         {
             base.OnLoaded(api);
 
-            ICoreClientAPI capi = api as ICoreClientAPI;
             toolModes = new SkillItem[]
             {
-                new SkillItem() { Code = new AssetLocation("wolftaming", "stance-passive"), Name = Lang.Get("wolftaming:dogstance-passive") }.WithLetterIcon(capi, "Pa"),
-                new SkillItem() { Code = new AssetLocation("wolftaming", "stance-neutral"), Name = Lang.Get("wolftaming:dogstance-neutral") }.WithLetterIcon(capi, "Ne"),
-                new SkillItem() { Code = new AssetLocation("wolftaming", "stance-protective"), Name = Lang.Get("wolftaming:dogstance-protective") }.WithLetterIcon(capi, "Pr"),
-                new SkillItem() { Code = new AssetLocation("wolftaming", "stance-aggressive"), Name = Lang.Get("wolftaming:dogstance-aggressive") }.WithLetterIcon(capi, "Ag"),
-                new SkillItem() { Code = new AssetLocation("wolftaming", "calloff"), Name = Lang.Get("wolftaming:dogcommand-calloff"), Linebreak = true }.WithLetterIcon(capi, "X")
+                new SkillItem() { Code = new AssetLocation("wolftaming", "stance-passive"), Name = Lang.Get("wolftaming:dogstance-passive") },
+                new SkillItem() { Code = new AssetLocation("wolftaming", "stance-neutral"), Name = Lang.Get("wolftaming:dogstance-neutral") },
+                new SkillItem() { Code = new AssetLocation("wolftaming", "stance-protective"), Name = Lang.Get("wolftaming:dogstance-protective") },
+                new SkillItem() { Code = new AssetLocation("wolftaming", "stance-aggressive"), Name = Lang.Get("wolftaming:dogstance-aggressive") },
+                new SkillItem() { Code = new AssetLocation("wolftaming", "calloff"), Name = Lang.Get("wolftaming:dogcommand-calloff"), Linebreak = true }
             };
+
+            if (api is ICoreClientAPI capi)
+            {
+                // Letter icons for the tool mode menu and the HUD. They are decoration: if drawing one fails,
+                // the menu still works with its hover texts.
+                string[] letters = { "Pa", "Ne", "Pr", "Ag", "X" };
+                try
+                {
+                    for (int i = 0; i < toolModes.Length; i++) toolModes[i].WithLetterIcon(capi, letters[i]);
+                }
+                catch (System.Exception e)
+                {
+                    api.Logger.Warning("[wolftaming] Could not create the dog flute's tool mode icons: " + e.Message);
+                }
+            }
         }
 
         public override void OnUnloaded(ICoreAPI api)

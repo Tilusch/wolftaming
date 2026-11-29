@@ -28,6 +28,65 @@ namespace WolfTamingTest
             yield return Wait.Until_(() => !animal.Alive || Saturation(animal) >= expectSaturation, 25000);
         }
 
+        /// <summary>Breeding still works without PetAI: hand-fed adults have a pup, which matures into the same breed.</summary>
+        IEnumerator<Wait> Scenario_breed()
+        {
+            var a = Join("WttA");
+            foreach (var w in JoinSurvival(a)) yield return w;
+            if (!a.Playing) yield break;
+            var cal = sapi.World.Calendar;
+            Vec3d home = Ground(Spawnpoint.X + 6, Spawnpoint.Z + 6);
+            foreach (var w in MoveTo(a, home)) yield return w;
+
+            Vec3d pen = Ground(home.X + 3, home.Z);
+            Entity female = Spawn("wolftaming:dog-shepherd-female", pen, "mother");
+            Entity male = Spawn("wolftaming:dog-shepherd-male", Ground(pen.X + 1.5, pen.Z), "father");
+            yield return Wait.Ms(1500);
+            cal.Add(12 * 24f);            // past the initial breeding cooldown (4 to 11 days)
+            yield return Wait.Ms(500);
+
+            int meat = Give(a, "game:redmeat-raw", 40);
+            var multiply = female.WatchedAttributes.GetTreeAttribute("multiply");
+            for (int n = 1; n <= 10 && female.WatchedAttributes.GetTreeAttribute("multiply")?.GetBool("isPregnant") != true; n++)
+            {
+                foreach (var w in FeedOnce(a, female, meat, n, n == 1 ? "feeding an adult dog" : null)) yield return w;
+                cal.Add(0.5f);
+                male.TeleportToDouble(female.Pos.X + 1.2, female.Pos.Y, female.Pos.Z);
+                yield return Wait.Ms(200);
+            }
+            Check("adult female ate 10 hand-fed portions", Saturation(female) >= 10 || female.WatchedAttributes.GetTreeAttribute("multiply")?.GetBool("isPregnant") == true, Saturation(female).ToString());
+            long keepClose = sapi.Event.RegisterGameTickListener(dt => { if (male.Alive && male.Pos.DistanceTo(female.Pos) > 3) male.TeleportToDouble(female.Pos.X + 1.2, female.Pos.Y, female.Pos.Z); }, 500);
+            // Vanilla rolls a 6% chance every 3 seconds and sometimes burns a portion without success, so keep her fed.
+            System.Func<bool> pregnant = () => female.WatchedAttributes.GetTreeAttribute("multiply")?.GetBool("isPregnant") == true;
+            for (int round = 0; round < 100 && !pregnant(); round++)
+            {
+                if (Saturation(female) < 10 && Mouth(female).Empty && !Hotbar(a, meat).Empty)
+                {
+                    foreach (var w in FeedOnce(a, female, meat, Saturation(female) + 1, null)) yield return w;
+                    cal.Add(0.5f);
+                }
+                yield return Wait.Ms(3000);
+            }
+            Check("well-fed female with a male of her breed nearby becomes pregnant", pregnant(), "saturation " + Saturation(female));
+            cal.Add(20 * 24f + 2);
+            Entity pup = null;
+            yield return Wait.For("after the pregnancy a pup of the same breed is born", () =>
+                (pup = sapi.World.GetEntitiesAround(female.Pos.XYZ, 12, 6, e => e.Code.ToString() == "wolftaming:dog-shepherd-pup").FirstOrDefault()) != null, 15000);
+            sapi.Event.UnregisterGameTickListener(keepClose);
+            if (pup == null) yield break;
+            int generation = pup.WatchedAttributes.GetInt("generation");
+            Note("bornPup", new { code = Code(pup), generation, motherGeneration = female.WatchedAttributes.GetInt("generation") });
+            Check("the born pup is one generation after its mother", generation == female.WatchedAttributes.GetInt("generation") + 1, generation.ToString());
+
+            long pupId = pup.EntityId;
+            cal.Add(340f);
+            yield return Wait.For("the born pup grows up", () => sapi.World.GetEntityById(pupId) == null, 15000);
+            var grown = sapi.World.GetEntitiesAround(female.Pos.XYZ, 40, 10, e => e.Code.Path.StartsWith("dog-shepherd-") && !e.Code.Path.EndsWith("pup") && e.WatchedAttributes.GetInt("generation") == generation).FirstOrDefault();
+            Check("the bred pup matured into an adult of its parents' breed, unclaimed", grown != null && OwnerUid(grown) == null, Code(grown));
+
+            foreach (var w in LeaveAll()) yield return w;
+        }
+
         IEnumerator<Wait> Scenario_raise()
         {
             var a = Join("WttA");

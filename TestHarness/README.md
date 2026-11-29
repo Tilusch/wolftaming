@@ -1,0 +1,42 @@
+# Headless in-game tests
+
+These scenarios run Wolf Taming on the real Vintage Story dedicated server, with simulated players
+("bots") that send the same packets a game client sends: joining, moving, selecting hotbar slots,
+Ctrl + right clicking gear slots, using held items, tool modes, bag inventory packets, melee hits and chat
+commands. The checks then read the server's state (entity attributes, inventories, AI tasks, the vanilla
+ownership registry).
+
+This folder is test-only. It is not part of the packaged mod and must never be installed on a real server.
+It relies on public but unofficial types of `VintagestoryLib.dll` and is pinned to game version 1.22.7.
+
+## Running
+
+```bash
+bash build.sh
+```
+
+```bash
+VINTAGE_STORY=/path/to/vintagestory-server bash TestHarness/run.sh raise breed ownership+ownership2 gear+gear2 follow recall combat
+```
+
+Each argument gets a new world. Scenarios joined with `+` run on the same world in separate server boots,
+which is how persistence across a restart is tested. The script prints one line per scenario and exits
+non-zero if any check failed or the server logged an error. Reports are written to
+`$WTT_DATA/<group>/wtt-report-<scenario>.json` (default `/tmp/wolftaming-test`).
+
+## Scenarios
+
+| Scenario | What it covers |
+|---|---|
+| `raise` | Hand-feeding a wild pup, the fed pup becoming an unclaimed wolfdog, under-fed and unfed pups becoming wild wolves, dog pups of every breed maturing into their breed |
+| `breed` | Hand-fed adults having a pup that matures into the same breed |
+| `ownership`, `ownership2` | Scarf vs collar, one dog per player, refused second claim (also with the first dog unloaded), collar swap, elk + dog, simultaneous claims, release, death, the release command, restart |
+| `gear`, `gear2` | Armor and helmet damage reduction, corgi layout, the 8 slot backpack, non-owner lock-out, restart |
+| `follow` | Ordinary following without teleports, owner only, ending with the collar |
+| `recall` | Dog Bone Flute vs vanilla bone flute and elk: settings, clear path, obstacle, distance limits, wounded and unloaded animals |
+| `combat` | All four stances, attack target, call off, Passive mid-bite, recall during a pursuit, two players commanding two dogs, PvP on and off, pups |
+
+## What these tests cannot see
+
+No game client runs here. Rendering, the tool mode dialog and HUD icon, handbook pages, the crafting grid,
+sounds and animations still need a look in a real client.

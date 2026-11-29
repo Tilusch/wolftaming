@@ -168,7 +168,31 @@ namespace WolfTaming
 
             entity.WatchedAttributes.SetString(DogCommon.CollarOwnerAttribute, player.PlayerUID);
             entity.GetBehavior<EntityBehaviorDogCompanion>()?.OnClaimed();
+            CloseForeignBagSessions();
             DogCommon.SendInfo(player.Player as IServerPlayer, "claimed");
+        }
+
+        /// <summary>
+        /// While a dog is unowned anybody may look into its backpack. The moment it is claimed, a bag dialog
+        /// that somebody else still has open is closed on the server, so it cannot be used to reach the items.
+        /// </summary>
+        private void CloseForeignBagSessions()
+        {
+            if (entity.World.Side != EnumAppSide.Server || inv == null) return;
+
+            for (int i = 0; i < inv.Count; i++)
+            {
+                ItemStack stack = inv[i].Itemstack;
+                InventoryGeneric bagInventory = stack?.Collectible.GetBehavior<CollectibleBehaviorHeldBag>()?.getContainerWorkspace(i, entity)?.WrapperInv;
+                if (bagInventory?.openedByPlayerGUIds == null) continue;
+
+                foreach (string uid in new System.Collections.Generic.List<string>(bagInventory.openedByPlayerGUIds))
+                {
+                    IPlayer other = entity.World.PlayerByUid(uid);
+                    if (other == null || MayAccess(other.Entity)) continue;
+                    other.InventoryManager.CloseInventoryAndSync(bagInventory);
+                }
+            }
         }
 
         private void Release(EntityPlayer byPlayer)
@@ -183,15 +207,17 @@ namespace WolfTaming
 
         /// <summary>
         /// Brings ownership in line with what the dog is wearing after the gear changed. Server side only.
+        /// A claim only happens when this very interaction put a collar on (putCollarOn); a stray that
+        /// already wears a collar is not claimed by touching its other gear.
         /// </summary>
-        private void ReconcileOwnership(EntityPlayer byPlayer)
+        private void ReconcileOwnership(EntityPlayer byPlayer, bool putCollarOn)
         {
             if (entity.World.Side != EnumAppSide.Server || !entity.Alive) return;
 
             bool wearsCollar = WearsCollar;
             string ownerUid = DogCommon.GetOwnerUid(entity);
 
-            if (wearsCollar && ownerUid == null && byPlayer != null)
+            if (wearsCollar && ownerUid == null && byPlayer != null && putCollarOn)
             {
                 if (GetClaimError(byPlayer) == null) Claim(byPlayer);
             }
@@ -226,6 +252,7 @@ namespace WolfTaming
             EntityControls controls = byEntity.MountedOn?.Controls ?? byEntity.Controls;
             bool attachKey = UseShiftAttach ? controls.ShiftKey : controls.CtrlKey;
             bool handEmpty = itemslot == null || itemslot.Empty;
+            bool collarInHandForThisSlot = false;
 
             // 1. An owned dog's gear belongs to its owner: no equipping, stripping or looking into the bag.
             if (!MayAccess(player))
@@ -256,6 +283,8 @@ namespace WolfTaming
                         bool collarSlot = category == DogCommon.CollarCategory;
                         bool owned = DogCommon.GetOwnerUid(entity) != null;
 
+                        collarInHandForThisSlot = collarSlot && IsClaimCollar(itemslot.Itemstack);
+
                         if (collarSlot)
                         {
                             // 2. Claiming comes first: a collar may go onto a dog nobody owns, but only if
@@ -279,7 +308,7 @@ namespace WolfTaming
                                 if (server)
                                 {
                                     SwapCollarSlot(player, itemslot, gearSlot, slotIndex);
-                                    ReconcileOwnership(player);
+                                    ReconcileOwnership(player, collarInHandForThisSlot);
                                 }
                                 return;
                             }
@@ -302,9 +331,11 @@ namespace WolfTaming
                 }
             }
 
+            bool woreCollar = WearsCollar;
+
             base.OnInteract(byEntity, itemslot, hitPosition, mode, ref handled);
 
-            if (server && attachKey) ReconcileOwnership(player);
+            if (server && attachKey) ReconcileOwnership(player, collarInHandForThisSlot && !woreCollar);
         }
 
         private static bool IsFilledBag(ItemStack stack)

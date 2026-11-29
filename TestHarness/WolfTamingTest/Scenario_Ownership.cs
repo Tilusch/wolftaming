@@ -242,6 +242,14 @@ namespace WolfTamingTest
             string strayCollar = GearCode(d3, "CollarAP");
             var g = Join("WttG");
             foreach (var w in JoinSurvival(g)) yield return w;
+            // ... but not by merely touching the stray's other gear slots
+            foreach (var w in Strip(g, d3, "ArmorAP")) yield return w;
+            int stickSlot = Give(g, "game:stick");
+            foreach (var w in Hold(g, stickSlot)) yield return w;
+            foreach (var w in CtrlClick(g, d3, "HelmetAP")) yield return w;
+            foreach (var w in CtrlClick(g, d3, "CollarAP")) yield return w;
+            Check("a stray wearing a collar is not claimed by Ctrl-clicking its gear without a collar in hand", OwnerUid(d3) == null && Record(g, DogGroup) == null && GearCode(d3, "CollarAP") == strayCollar);
+            ClearHotbar(g);
             foreach (var w in Equip(g, d3, Collar2, "CollarAP")) yield return w;
             Check("a stray wearing a collar is claimed by putting a collar on it", OwnerUid(d3) == g.Uid && Record(g, DogGroup)?.EntityId == d3.EntityId && GearCode(d3, "CollarAP") == Collar2 && Code(Active(g)) == strayCollar,
                 OwnerUid(d3) + " wears " + GearCode(d3, "CollarAP") + ", hand " + Code(Active(g)));
