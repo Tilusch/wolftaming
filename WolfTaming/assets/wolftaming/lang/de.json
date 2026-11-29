@@ -1,4 +1,18 @@
 {
+    "claim-dog": "Hund für dich beanspruchen",
+    "alreadyownsdog": "Nimm deinem anderen Hund zuerst das Halsband ab.",
+    "dogcommand-calloff": "Angriff abbrechen",
+    "dogcommand-attack": "Ziel angreifen",
+    "dogcommand-aggressive": "Aggressiv",
+    "dogcommand-protective": "Beschützend",
+    "dogcommand-passive": "Passiv",
+    "dogcommand-neutral": "Neutral",
+    "dogflute-attack-refused": "Ziele auf eine gültige Kreatur. Dein Hund muss beschützend oder aggressiv sein.",
+    "dogflute-unavailable": "Dein Hund muss ein Halsband tragen und geladen sein.",
+    "dogflute-accepted": "Befehl erteilt: {0}.",
+    "dogflute-selected": "Gewählter Befehl: {0}",
+    "itemdesc-dogboneflute": "Rechtsklick ruft deinen Hund. Wähle mit F einen Befehl und gib ihn mit Umschalt + Rechtsklick. Für einen Angriff ziele auf die Kreatur.",
+    "item-dogboneflute": "Hundeknochenflöte",
     "item-creature-dog-wolf-male": "Wolfshund (männlich)",
     "item-creature-dog-wolf-female": "Wolfshund (weiblich)",
     "item-creature-dog-wolf-pup": "Wolfshund (Welpe)",
@@ -74,5 +88,5 @@
     "item-dogtoy": "Hundespielzeug",
     "itemdesc-dogtoy": "Wirf es! Dein Hund wird es lieben.",
     "wolftamingguide-title": "Zähmen: Wölfe",
-    "wolftamingguide-text": "<strong>Wölfe zähmen</strong>\n\nUm einen Wolf zu zähmen, muss zunächst ein Wolfsjunges entführt werden. Das Jungtier kann anschließend mit rohem Fleisch oder Knochen gefüttert werden, um den Zähmvorgang einzuleiten. Eine Chatnachricht nach dem füttern gibt den aktuellen Zähmfortschritt an. Sowie der Fortschritt 100% erreicht, wird aus dem wilden Wolfsjungen ein zahmer Hundewelpe.\n\nUm dem Hund Befehle zu erteilen, duck dich und rechtsklicke auf ihn. Ein kleiner Dialog mit allen verfügbaren Befehlen wird erscheinen.\nDie meisten Befehle können allerdings erst ausgeführt werden, wenn dein Hund ein gewisses Gehorsamkeitslevel erreicht hat.\n\nDie meisten Befehle sind ziemlich selbsterklärend, doch der \"Bleib\"-Befehl wird deinen Hund nicht an Ort und stelle festnageln. Er bekommt einen Kreis von etwa 20 Blöcken Durchmesser, in dem er sich frei bewegen kann.\n\nHunde bevorzugen zum schlafen verschiedene Plätze. Erwachsene Hunde werden lieber auf Blöcken mit Matten oder Leinen schlafen, während Welpen Betten bevorzugen.\n\nEs gibt eine kleine Auswahl an Halsbändern, mit denen du deinen Hund personalisieren kannst. Außerdem kann dem Hund ein Rucksack sowie eine Rüstung angelegt werden."
+    "wolftamingguide-text": "<strong>Einen Wolfshund aufziehen</strong>\nGib einem wilden Wolfswelpen per Rechtsklick einen Knochen, rohes Wildfleisch, rotes Fleisch oder Geflügel. Warte, bis er gefressen hat, bevor du das nächste Stück anbietest. Nach zwölf gefressenen Portionen wird er zu einem Wolfshund ohne Besitzer. Wächst er vorher aus, bleibt er ein wilder Wolf. Welpen vom Händler oder aus der Zucht behalten ihre Rasse.\n\n<strong>Halsband und Ausrüstung</strong>\nZiele mit einem Hundehalsband auf den Hals eines ausgewachsenen Hundes ohne Besitzer und drücke Strg + Rechtsklick. Dein Hund folgt dir und beginnt in der Haltung Neutral. Du kannst gleichzeitig einen Hund und einen Elch besitzen. Mit Strg + Rechtsklick am Hals kannst du ein anderes Halsband anlegen. Mit leerer Hand nimmst du das Halsband ab und gibst den Hund frei. Auch ein Wechsel zum Halstuch gibt ihn frei.\nMit Strg + Rechtsklick am passenden Befestigungspunkt legst du Ausrüstung an oder mit leerer Hand ab. Ein Rechtsklick auf den Rucksack öffnet seine acht Fächer. Beim Abnehmen bleibt der Inhalt im Rucksack. Corgis können nur am Hals etwas tragen.\n\n<strong>Hundeknochenflöte und Befehle</strong>\nLege einen Knochen, einen Stock und ein Messer untereinander ins Handwerksfeld. Rechtsklick ruft deinen Hund wie mit der Elchflöte. Er muss geladen und höchstens 1.000 Blöcke entfernt sein. Einen lebensgefährlich verletzten Hund musst du vor Ort versorgen.\nDrücke F für die Werkzeugmodi, wähle einen Befehl und gib ihn mit Umschalt + Rechtsklick. Passiv bricht den Kampf ab. Neutral wehrt Angriffe auf den Hund ab. Beschützend verteidigt zusätzlich dich und hilft gegen Tiere, die du triffst. Aggressiv jagt auch selbständig. Für Ziel angreifen zielst du in beschützender oder aggressiver Haltung auf eine Kreatur. Angriff abbrechen beendet Verfolgung und Biss in jeder Haltung."
 }

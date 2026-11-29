@@ -52,15 +52,13 @@ namespace WolfTaming
 
             (api as ICoreClientAPI)?.World.AddCameraShake(0.17f);
 
-            ItemStack stack = slot.TakeOut(1);
+            var stack = slot.TakeOut(1);
+            if (stack == null) return;
             slot.MarkDirty();
 
             IPlayer byPlayer = null;
             if (byEntity is EntityPlayer player) byPlayer = byEntity.World.PlayerByUid(player.PlayerUID);
             byEntity.World.PlaySoundAt(new AssetLocation("sounds/player/throw"), byEntity, byPlayer, false, 8);
-
-            EntityProperties type = byEntity.World.GetEntityType(new AssetLocation("wolftaming:dogtoy"));
-
 
             float acc = (1 - byEntity.Attributes.GetFloat("aimingAccuracy", 0));
             double rndpitch = byEntity.WatchedAttributes.GetDouble("aimingRandPitch", 1) * acc * 0.75;
@@ -73,21 +71,25 @@ namespace WolfTaming
             Vec3d spawnPos = byEntity.Pos.BehindCopy(0.21).XYZ.Add(byEntity.LocalEyePos.X, byEntity.LocalEyePos.Y - 0.2, byEntity.LocalEyePos.Z);
 
             byEntity.StartAnimation("throw");
-            NotifyDogs(byEntity.World.SpawnItemEntity(new ItemStack(this), spawnPos, velocity) as EntityItem);
+            if (byEntity.World.Side == EnumAppSide.Server)
+            {
+                var toy = byEntity.World.SpawnItemEntity(stack, spawnPos, velocity) as EntityItem;
+                if (byEntity is EntityPlayer thrower && toy != null) NotifyDogs(toy, thrower);
+            }
 
             if (byEntity is EntityPlayer) RefillSlotIfEmpty(slot, byEntity, (itemstack) => itemstack.Collectible is ItemDogToy);
 
-            byPlayer.Entity.World.PlaySoundAt(new AssetLocation("sounds/player/strike"), byPlayer.Entity, byPlayer, 0.9f + (float)api.World.Rand.NextDouble() * 0.2f, 16, 0.5f);
+            byEntity.World.PlaySoundAt(new AssetLocation("sounds/player/strike"), byEntity, byPlayer, 0.9f + (float)api.World.Rand.NextDouble() * 0.2f, 16, 0.5f);
         }
 
-        private void NotifyDogs(EntityItem dogToy)
+        private void NotifyDogs(EntityItem dogToy, EntityPlayer thrower)
         {
             var dogs = dogToy?.World?.GetEntitiesAround(dogToy.Pos.XYZ, 20f, 5f);
             if (dogs == null) { return; }
             foreach (var dog in dogs)
             {
                 var task = dog?.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager?.GetTask<AiTaskPlayFetch>();
-                if (task != null) { task.DogToy = dogToy; }
+                task?.OfferToy(dogToy, thrower);
             }
         }
 

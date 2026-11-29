@@ -1,42 +1,23 @@
 [
     {
-        "side": "server",
         "op": "add",
-        "path": "/server/behaviors/-",
-        "value": {
-            "code": "tameable",
-            "tameEntityCode": "wolftaming:dog-wolf-pup",
-            "treat": [
-                {
-                    "code": "bone",
-                    "progress": 0.05,
-                    "cooldown": 2
-                },
-                {
-                    "code": "bushmeat-raw",
-                    "progress": 0.05,
-                    "cooldown": 2
-                },
-                {
-                    "code": "redmeat-raw",
-                    "progress": 0.1,
-                    "cooldown": 3
-                },
-                {
-                    "code": "poultry-raw",
-                    "progress": 0.1,
-                    "cooldown": 3
-                }
-            ]
-        },
+        "path": "/server/behaviors/9/orPortionsEatenForGrowing",
+        "value": 12,
         "file": "game:entities/animal/mammal/wolf-baby.json"
     },
     {
-        "side": "server",
+        "op": "add",
+        "path": "/server/behaviors/9/fedAdultEntityCodes",
+        "value": [
+            "wolftaming:dog-wolf-{gender}"
+        ],
+        "file": "game:entities/animal/mammal/wolf-baby.json"
+    },
+    {
         "op": "add",
         "path": "/server/behaviors/-",
         "value": {
-            "code": "mouthinventory",
+            "code": "wolftaming:dogmouth",
             "acceptStacks": [
                 {
                     "type": "item",
@@ -59,42 +40,10 @@
         "file": "game:entities/animal/mammal/wolf-baby.json"
     },
     {
-        "side": "server",
         "op": "add",
         "path": "/client/behaviors/-",
         "value": {
-            "code": "tameable",
-            "treat": [
-                {
-                    "code": "bone",
-                    "progress": 0.05,
-                    "cooldown": 2
-                },
-                {
-                    "code": "bushmeat-raw",
-                    "progress": 0.05,
-                    "cooldown": 2
-                },
-                {
-                    "code": "redmeat-raw",
-                    "progress": 0.1,
-                    "cooldown": 3
-                },
-                {
-                    "code": "poultry-raw",
-                    "progress": 0.1,
-                    "cooldown": 3
-                }
-            ]
-        },
-        "file": "game:entities/animal/mammal/wolf-baby.json"
-    },
-    {
-        "side": "server",
-        "op": "add",
-        "path": "/client/behaviors/-",
-        "value": {
-            "code": "mouthinventory",
+            "code": "wolftaming:dogmouth",
             "acceptStacks": [
                 {
                     "type": "item",
@@ -117,7 +66,6 @@
         "file": "game:entities/animal/mammal/wolf-baby.json"
     },
     {
-        "side": "server",
         "op": "add",
         "path": "/server/behaviors/10/aitasks/-",
         "value": {
