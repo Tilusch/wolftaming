@@ -25,8 +25,8 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 - Right click a worn backpack to open its 8 slots. The contents are saved with the dog. A backpack has to be empty before it can be taken off.
 
 ## Following and calling
-- A collared dog follows its owner on its own and returns after a fight. It never teleports while following.
-- The **Dog Bone Flute** (knife + bone + rope in the crafting grid, the knife is kept) calls your dog with a plain right click. It is the vanilla bone flute pointed at dogs, so the rules are the elk's: the dog must be loaded and within 1000 blocks, it walks to you, it is moved to your side only if it is stuck or more than 200 blocks away, and the flute pauses 4 seconds between calls.
+- A collared dog follows its owner on its own and returns after a fight. It always walks and never teleports while following. To make it stay somewhere, tie it up with a rope.
+- The **Dog Bone Flute** (knife + bone + rope in the crafting grid, the knife is kept) calls your dog with a plain right click. It is the vanilla bone flute pointed at dogs, so the rules are the elk's: the dog must be loaded and within 1000 blocks, it walks to you, it is moved to your side only if it is stuck or more than 200 blocks away, and the flute pauses 4 seconds between calls. A called dog walks at the elk's recall pace (`movespeed` 0.019 of the `cometoowner` task in `dog-adult.json`), which is slower than its normal following, so wait for it.
 - The bone flute calls only your elk and the Dog Bone Flute only your dog.
 
 ## Stances and commands
@@ -46,7 +46,7 @@ All commands use the Dog Bone Flute in your hand.
 | Aggressive | Also hunts drifters, shivers, bowtorns and hyenas on its own |
 
 - The current stance is shown as an icon at the top of the screen while you hold the flute, and in the text shown when you look at your dog.
-- **Call off** works in every stance. It stops the chase and cancels a bite that has not landed yet.
+- **Call off** works in every stance. It stops the chase and cancels a bite that has not landed yet. A dog that is hurt again afterwards still defends itself; choose Passive to keep it out of a fight completely.
 - A dog never attacks its owner or its owner's elk. It fights other players and their animals only on servers that allow PvP.
 - Pups do not fight.
 
