@@ -24,6 +24,7 @@ namespace WolfTaming
         private float orderRange = 60f;
         private long orderDurationMs = 60000;
         private long huntPauseMs = 10000;
+        private bool vanillaRecallReruns;
 
         // Everything below is transient server state: it is rebuilt from scratch when the dog loads.
         private readonly Dictionary<long, long> selfAttackers = new Dictionary<long, long>();
@@ -81,6 +82,7 @@ namespace WolfTaming
             orderRange = attributes["orderRange"].AsFloat(60f);
             orderDurationMs = (long)(attributes["orderDurationSeconds"].AsFloat(60f) * 1000);
             huntPauseMs = (long)(attributes["huntPauseSeconds"].AsFloat(10f) * 1000);
+            vanillaRecallReruns = attributes["vanillaRecallReruns"].AsBool(false);
 
             sapi = entity.World.Api as ICoreServerAPI;
         }
@@ -167,7 +169,8 @@ namespace WolfTaming
                 //   - once a run has brought the dog to its owner (following takes over),
                 //   - while the dog is fighting or has a reason to, and
                 //   - while an attack order given after the call is in force.
-                if (recallArrived || HasActiveOrder() || IsFightingNow() || GetPriorityTarget() != null) return false;
+                // Set "vanillaRecallReruns": true on this behavior to keep every vanilla re-run instead.
+                if (!vanillaRecallReruns && (recallArrived || HasActiveOrder() || IsFightingNow() || GetPriorityTarget() != null)) return false;
                 recallSelfStartMs = entity.World.ElapsedMilliseconds;
             }
             return true;
