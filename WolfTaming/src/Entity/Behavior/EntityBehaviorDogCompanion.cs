@@ -1,0 +1,496 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Config;
+using Vintagestory.API.Datastructures;
+using Vintagestory.API.Server;
+using Vintagestory.GameContent;
+
+namespace WolfTaming
+{
+    /// <summary>
+    /// The single place that decides whom an adult dog may fight. The dog's pursuit and bite tasks ask
+    /// <see cref="GetTargetReason"/> for every candidate and again before every bite, so a stance change,
+    /// a call-off or a flute recall takes effect at once.
+    /// </summary>
+    public class EntityBehaviorDogCompanion : EntityBehavior
+    {
+        private string[] huntCodesExact = Array.Empty<string>();
+        private string[] huntCodesBeginsWith = Array.Empty<string>();
+
+        private float engageRange = 45f;
+        private float orderRange = 60f;
+        private long orderDurationMs = 60000;
+        private long huntPauseMs = 10000;
+
+        // Everything below is transient server state: it is rebuilt from scratch when the dog loads.
+        private readonly Dictionary<long, long> selfAttackers = new Dictionary<long, long>();
+        private readonly List<long> candidateBuffer = new List<long>();
+        private long orderedTargetId;
+        private long orderedUntilMs;
+        private long ignoreEventsBeforeMs = long.MinValue;
+        private long huntSuppressedUntilMs;
+        private long lastCombatMs = long.MinValue / 2;
+        private bool recallActive;
+
+        private ICoreServerAPI sapi;
+        private DogOwnerEvents ownerEvents;
+        private AiTaskManager taskManager;
+
+        public EntityBehaviorDogCompanion(Entity entity) : base(entity)
+        {
+        }
+
+        public override string PropertyName() => "wolftamingdogcompanion";
+
+        public float EngageRange => engageRange;
+        public float OrderRange => orderRange;
+        public bool RecallActive => recallActive;
+
+        public string OwnerUid => DogCommon.GetOwnerUid(entity);
+        public EnumDogStance Stance => DogCommon.GetStance(entity);
+
+        /// <summary>A dog nobody owns behaves like a neutral one: it only defends itself.</summary>
+        public EnumDogStance EffectiveStance => OwnerUid == null ? EnumDogStance.Neutral : Stance;
+
+        public override void Initialize(EntityProperties properties, JsonObject attributes)
+        {
+            base.Initialize(properties, attributes);
+
+            List<string> exact = new List<string>();
+            List<string> beginsWith = new List<string>();
+            foreach (string code in attributes["huntEntityCodes"].AsArray<string>(Array.Empty<string>()))
+            {
+                if (string.IsNullOrEmpty(code)) continue;
+                if (code.EndsWith('*')) beginsWith.Add(code.Substring(0, code.Length - 1));
+                else exact.Add(code);
+            }
+            huntCodesExact = exact.ToArray();
+            huntCodesBeginsWith = beginsWith.ToArray();
+
+            engageRange = attributes["engageRange"].AsFloat(45f);
+            orderRange = attributes["orderRange"].AsFloat(60f);
+            orderDurationMs = (long)(attributes["orderDurationSeconds"].AsFloat(60f) * 1000);
+            huntPauseMs = (long)(attributes["huntPauseSeconds"].AsFloat(10f) * 1000);
+
+            sapi = entity.World.Api as ICoreServerAPI;
+        }
+
+        public override void AfterInitialized(bool onFirstSpawn)
+        {
+            base.AfterInitialized(onFirstSpawn);
+            if (sapi == null) return;
+
+            ownerEvents = sapi.ModLoader.GetModSystem<Wolftaming>()?.OwnerEvents;
+
+            taskManager = entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager;
+            if (taskManager != null)
+            {
+                taskManager.OnTaskStarted += OnTaskStarted;
+                taskManager.OnTaskStopped += OnTaskStopped;
+                taskManager.OnShouldExecuteTask += OnShouldExecuteTask;
+            }
+        }
+
+        #region Task manager hooks
+
+        private void OnTaskStarted(IAiTask task)
+        {
+            // The vanilla flute starts this task directly. Whatever the dog was fighting is forgotten, so
+            // nothing stale can drag it away again once it has come back.
+            if (task is AiTaskComeToOwner)
+            {
+                recallActive = true;
+                Disengage(false);
+            }
+        }
+
+        private void OnTaskStopped(IAiTask task)
+        {
+            long now = entity.World.ElapsedMilliseconds;
+            if (task is AiTaskComeToOwner)
+            {
+                recallActive = false;
+                huntSuppressedUntilMs = Math.Max(huntSuppressedUntilMs, now + huntPauseMs);
+            }
+            else if (task is AiTaskDogMeleeAttack || task is AiTaskDogSeekEntity)
+            {
+                lastCombatMs = now;
+            }
+        }
+
+        private bool OnShouldExecuteTask(IAiTask task)
+        {
+            // After a flute call the vanilla recall task may restart on its own for a short while.
+            // An explicit attack order given after the recall takes precedence over those restarts.
+            // A new flute call is not affected: it bypasses this check.
+            if (task is AiTaskComeToOwner && HasActiveOrder()) return false;
+            return true;
+        }
+
+        #endregion
+
+        #region Target policy
+
+        public bool CombatPossible
+        {
+            get { return sapi != null && entity.Alive && !recallActive && EffectiveStance != EnumDogStance.Passive; }
+        }
+
+        /// <summary>True while a pursuit or bite is running, and for a moment after, so following does not interrupt a fight.</summary>
+        public bool InCombat
+        {
+            get
+            {
+                if (taskManager == null) return false;
+                if (entity.World.ElapsedMilliseconds - lastCombatMs < 1500) return true;
+                foreach (IAiTask task in taskManager.ActiveTasksBySlot)
+                {
+                    if (task is AiTaskDogMeleeAttack || task is AiTaskDogSeekEntity) return true;
+                }
+                return false;
+            }
+        }
+
+        public bool MayHuntNow
+        {
+            get
+            {
+                return CombatPossible
+                    && EffectiveStance == EnumDogStance.Aggressive
+                    && entity.World.ElapsedMilliseconds >= huntSuppressedUntilMs;
+            }
+        }
+
+        private bool HasActiveOrder()
+        {
+            if (orderedTargetId == 0) return false;
+            if (entity.World.ElapsedMilliseconds >= orderedUntilMs || Stance < EnumDogStance.Protective || OwnerUid == null)
+            {
+                return false;
+            }
+            Entity target = entity.World.GetEntityById(orderedTargetId);
+            return target != null && target.Alive;
+        }
+
+        private bool PvpAllowed(string ownerUid)
+        {
+            if (!sapi.Server.Config.AllowPvP) return false;
+            IServerPlayer owner = sapi.World.PlayerByUid(ownerUid) as IServerPlayer;
+            return owner == null || owner.HasPrivilege(Privilege.attackplayers);
+        }
+
+        private static bool IsCombatant(Entity e)
+        {
+            return e is EntityAgent && e.Alive && e.IsInteractable && !(e is EntityTradingHumanoid) && e.GetBehavior<EntityBehaviorHealth>() != null;
+        }
+
+        /// <summary>
+        /// Rules that hold in every stance and for explicit orders too: never the owner, never the owner's
+        /// other animals, and no players or other players' animals unless the server allows PvP.
+        /// </summary>
+        private bool IsProtectedFromDog(Entity e, string ownerUid)
+        {
+            if (ownerUid == null) return false;
+
+            if (e is EntityPlayer player)
+            {
+                return player.PlayerUID == ownerUid || !PvpAllowed(ownerUid);
+            }
+
+            string otherOwnerUid = DogCommon.GetOwnerUid(e);
+            if (otherOwnerUid == null) return false;
+            return otherOwnerUid == ownerUid || !PvpAllowed(ownerUid);
+        }
+
+        private bool IsHuntSpecies(Entity e)
+        {
+            if (e is EntityPlayer) return false;
+            string path = e.Code.Path;
+            for (int i = 0; i < huntCodesExact.Length; i++)
+            {
+                if (path == huntCodesExact[i]) return true;
+            }
+            for (int i = 0; i < huntCodesBeginsWith.Length; i++)
+            {
+                if (path.StartsWith(huntCodesBeginsWith[i], StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        private bool IsFresh(long eventMs, long now)
+        {
+            return eventMs != long.MinValue && eventMs > ignoreEventsBeforeMs && now - eventMs <= DogOwnerEvents.MemoryMs;
+        }
+
+        /// <summary>
+        /// Says whether, and why, this dog may attack the given entity right now.
+        ///   Passive    - nothing.
+        ///   Neutral    - whoever damaged the dog.
+        ///   Protective - also whoever damaged the owner, whatever the owner hit, and ordered targets.
+        ///   Aggressive - also the configured hunt species.
+        /// </summary>
+        public EnumDogTargetReason GetTargetReason(Entity e)
+        {
+            if (sapi == null || e == null || !entity.Alive || e.EntityId == entity.EntityId) return EnumDogTargetReason.None;
+            if (!IsCombatant(e) || e.Pos.Dimension != entity.Pos.Dimension) return EnumDogTargetReason.None;
+            if (recallActive) return EnumDogTargetReason.None;
+
+            string ownerUid = OwnerUid;
+            EnumDogStance stance = ownerUid == null ? EnumDogStance.Neutral : Stance;
+            if (stance == EnumDogStance.Passive) return EnumDogTargetReason.None;
+            if (IsProtectedFromDog(e, ownerUid)) return EnumDogTargetReason.None;
+
+            long now = entity.World.ElapsedMilliseconds;
+            bool takesOwnerSide = ownerUid != null && stance >= EnumDogStance.Protective;
+
+            if (takesOwnerSide && orderedTargetId == e.EntityId && now < orderedUntilMs) return EnumDogTargetReason.Ordered;
+
+            if (selfAttackers.TryGetValue(e.EntityId, out long hurtMs) && IsFresh(hurtMs, now)) return EnumDogTargetReason.SelfDefense;
+
+            if (takesOwnerSide && ownerEvents != null)
+            {
+                if (IsFresh(ownerEvents.AttackedPlayerAtMs(ownerUid, e.EntityId), now)) return EnumDogTargetReason.OwnerDefense;
+                if (IsFresh(ownerEvents.HitByPlayerAtMs(ownerUid, e.EntityId), now)) return EnumDogTargetReason.OwnerAssist;
+            }
+
+            if (stance == EnumDogStance.Aggressive && now >= huntSuppressedUntilMs && IsHuntSpecies(e)) return EnumDogTargetReason.Hunt;
+
+            return EnumDogTargetReason.None;
+        }
+
+        public bool IsValidTarget(Entity e)
+        {
+            return GetTargetReason(e) != EnumDogTargetReason.None;
+        }
+
+        /// <summary>
+        /// The most urgent known target: an ordered one first, then whoever hurt the dog, then whoever
+        /// hurt the owner, then whatever the owner hit. Hunting is searched for separately by the pursuit task.
+        /// </summary>
+        public Entity GetPriorityTarget()
+        {
+            if (!CombatPossible) return null;
+
+            candidateBuffer.Clear();
+            if (orderedTargetId != 0) candidateBuffer.Add(orderedTargetId);
+            foreach (long id in selfAttackers.Keys)
+            {
+                if (!candidateBuffer.Contains(id)) candidateBuffer.Add(id);
+            }
+            string ownerUid = OwnerUid;
+            if (ownerUid != null && ownerEvents != null) ownerEvents.CollectCandidates(ownerUid, candidateBuffer);
+
+            Entity best = null;
+            int bestRank = int.MaxValue;
+            double bestDistSq = double.MaxValue;
+
+            foreach (long id in candidateBuffer)
+            {
+                Entity e = entity.World.GetEntityById(id);
+                EnumDogTargetReason reason = GetTargetReason(e);
+                if (reason == EnumDogTargetReason.None) continue;
+
+                float range = reason == EnumDogTargetReason.Ordered ? orderRange : engageRange;
+                double distSq = entity.Pos.SquareDistanceTo(e.Pos);
+                if (distSq > range * range) continue;
+
+                int rank = (int)reason;
+                if (rank < bestRank || (rank == bestRank && distSq < bestDistSq))
+                {
+                    best = e;
+                    bestRank = rank;
+                    bestDistSq = distSq;
+                }
+            }
+
+            return best;
+        }
+
+        #endregion
+
+        #region Damage memory
+
+        public override void OnEntityReceiveDamage(DamageSource damageSource, ref float damage)
+        {
+            if (sapi == null || damage <= 0 || damageSource == null || damageSource.Type == EnumDamageType.Heal) return;
+
+            Entity cause = damageSource.GetCauseEntity();
+            if (cause == null || cause.EntityId == entity.EntityId) return;
+
+            long now = entity.World.ElapsedMilliseconds;
+            if (selfAttackers.Count > 16)
+            {
+                List<long> stale = new List<long>();
+                foreach (var pair in selfAttackers)
+                {
+                    if (!IsFresh(pair.Value, now)) stale.Add(pair.Key);
+                }
+                foreach (long id in stale) selfAttackers.Remove(id);
+                if (selfAttackers.Count > 16) selfAttackers.Clear();
+            }
+            selfAttackers[cause.EntityId] = now;
+        }
+
+        #endregion
+
+        #region Owner commands (server side, the caller has already resolved the player)
+
+        public bool IsOwnedBy(IPlayer player)
+        {
+            string ownerUid = OwnerUid;
+            return player != null && ownerUid != null && ownerUid == player.PlayerUID;
+        }
+
+        /// <summary>Returns null on success, otherwise the error code to show.</summary>
+        public string TrySetStance(IServerPlayer byPlayer, EnumDogStance stance)
+        {
+            if (sapi == null) return "notavailable";
+            if (!IsOwnedBy(byPlayer)) return "notyourdog";
+            if (!entity.Alive) return "notavailable";
+
+            entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)stance);
+
+            if (stance < EnumDogStance.Protective) ClearOrder();
+            if (stance == EnumDogStance.Passive) Disengage(false);
+            return null;
+        }
+
+        /// <summary>Returns null on success, otherwise the error code to show.</summary>
+        public string TryOrderAttack(IServerPlayer byPlayer, Entity target)
+        {
+            if (sapi == null) return "notavailable";
+            if (!IsOwnedBy(byPlayer)) return "notyourdog";
+            if (!entity.Alive || IsMortallyWounded()) return "notavailable";
+            if (Stance < EnumDogStance.Protective) return "attack-stance";
+
+            if (target == null || target.EntityId == entity.EntityId || !IsCombatant(target)
+                || target.Pos.Dimension != entity.Pos.Dimension || IsProtectedFromDog(target, OwnerUid))
+            {
+                return "attack-invalid";
+            }
+            if (entity.Pos.SquareDistanceTo(target.Pos) > orderRange * orderRange) return "attack-toofar";
+
+            long now = entity.World.ElapsedMilliseconds;
+
+            if (recallActive && taskManager != null)
+            {
+                // An order given during a recall replaces the recall.
+                for (int slot = 0; slot < AiTaskManager.ActiveTasksSlotsNumber; slot++)
+                {
+                    if (taskManager.ActiveTasksBySlot[slot] is AiTaskComeToOwner) taskManager.StopTask(slot);
+                }
+                recallActive = false;
+            }
+
+            orderedTargetId = target.EntityId;
+            orderedUntilMs = now + orderDurationMs;
+            huntSuppressedUntilMs = 0;
+
+            // Drop a pursuit of anything else so the next AI tick picks up the ordered target.
+            StopCombatTasks(target.EntityId);
+            return null;
+        }
+
+        /// <summary>Returns null on success, otherwise the error code to show.</summary>
+        public string TryCallOff(IServerPlayer byPlayer)
+        {
+            if (sapi == null) return "notavailable";
+            if (!IsOwnedBy(byPlayer)) return "notyourdog";
+            Disengage(true);
+            return null;
+        }
+
+        /// <summary>Called when a collar claims this dog. A newly claimed dog always starts out neutral.</summary>
+        public void OnClaimed()
+        {
+            entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)EnumDogStance.Neutral);
+            Disengage(false);
+        }
+
+        /// <summary>Called when the collar comes off. The dog drops whatever it was doing for its former owner.</summary>
+        public void OnReleased()
+        {
+            entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)EnumDogStance.Neutral);
+            Disengage(false);
+        }
+
+        private bool IsMortallyWounded()
+        {
+            var wounded = entity.GetBehavior<EntityBehaviorMortallyWoundable>();
+            return wounded != null && wounded.HealthState != EnumEntityHealthState.Normal;
+        }
+
+        private void ClearOrder()
+        {
+            orderedTargetId = 0;
+            orderedUntilMs = 0;
+        }
+
+        /// <summary>
+        /// Stops the pursuit, cancels a bite that has not landed yet and forgets every grudge.
+        /// Only damage that happens after this moment can start a new fight.
+        /// </summary>
+        public void Disengage(bool pauseHunting)
+        {
+            long now = entity.World.ElapsedMilliseconds;
+
+            ClearOrder();
+            selfAttackers.Clear();
+            ignoreEventsBeforeMs = now;
+            if (pauseHunting) huntSuppressedUntilMs = Math.Max(huntSuppressedUntilMs, now + huntPauseMs);
+
+            StopCombatTasks(0);
+        }
+
+        private void StopCombatTasks(long exceptTargetId)
+        {
+            if (taskManager == null) return;
+
+            for (int slot = 0; slot < AiTaskManager.ActiveTasksSlotsNumber; slot++)
+            {
+                IAiTask task = taskManager.ActiveTasksBySlot[slot];
+                if (task is AiTaskDogMeleeAttack || task is AiTaskDogSeekEntity)
+                {
+                    Entity current = (task as AiTaskBaseTargetable)?.targetEntity;
+                    if (exceptTargetId != 0 && current != null && current.EntityId == exceptTargetId) continue;
+                    taskManager.StopTask(slot);
+                }
+            }
+
+            foreach (IAiTask task in taskManager.AllTasks)
+            {
+                if (task is AiTaskDogMeleeAttack melee && !IsActive(melee)) melee.ForgetTarget();
+                else if (task is AiTaskDogSeekEntity seek && !IsActive(seek)) seek.ForgetTarget();
+            }
+        }
+
+        private bool IsActive(IAiTask task)
+        {
+            foreach (IAiTask active in taskManager.ActiveTasksBySlot)
+            {
+                if (ReferenceEquals(active, task)) return true;
+            }
+            return false;
+        }
+
+        #endregion
+
+        public override void GetInfoText(StringBuilder infotext)
+        {
+            base.GetInfoText(infotext);
+            if (!entity.Alive) return;
+
+            if (OwnerUid != null)
+            {
+                infotext.AppendLine(Lang.Get("wolftaming:doginfo-stance", DogCommon.StanceName(Stance)));
+            }
+            else
+            {
+                infotext.AppendLine(Lang.Get("wolftaming:doginfo-unclaimed"));
+            }
+        }
+    }
+}

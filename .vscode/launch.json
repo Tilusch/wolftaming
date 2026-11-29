@@ -16,9 +16,9 @@
             "args": [
                 "--tracelog",
                 "--addModPath",
-                "${workspaceFolder}/PetAI/bin/Debug/Mods",
+                "${workspaceFolder}/WolfTaming/bin/Debug/Mods",
                 "--addOrigin",
-                "${workspaceFolder}/PetAI/assets"
+                "${workspaceFolder}/WolfTaming/assets"
             ],
             "console": "internalConsole",
             "stopAtEntry": false
@@ -38,9 +38,9 @@
             "args": [
                 "--tracelog",
                 "--addModPath",
-                "${workspaceFolder}/PetAI/bin/Debug/Mods",
+                "${workspaceFolder}/WolfTaming/bin/Debug/Mods",
                  "--addOrigin",
-                 "${workspaceFolder}/PetAI/assets"
+                 "${workspaceFolder}/WolfTaming/assets"
             ],
             "console": "internalConsole",
             "stopAtEntry": false

@@ -1,5 +1,6 @@
 {
 	"code": "dogcollar",
+	"class": "ItemDogCollar",
 	"shape": {
 		"base": "collar/dog-wolf/collar"
 	},

@@ -1,0 +1,11 @@
+{
+    "type": "code",
+    "modid": "wolftamingtest",
+    "name": "Wolf Taming headless test harness",
+    "side": "server",
+    "requiredOnClient": false,
+    "authors": ["Wolf Taming"],
+    "description": "Test-only: simulated players and scripted scenarios for the dedicated server. Never install this on a real server.",
+    "version": "0.0.1",
+    "dependencies": { "game": "1.22.0", "wolftaming": "6.0.0" }
+}

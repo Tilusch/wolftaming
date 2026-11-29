@@ -75,18 +75,10 @@ namespace WolfTaming
                     DogToy.Die(EnumDespawnReason.PickedUp);
                 }
                 DogToy = null;
-                IncreaseObedience();
                 return true;
             }
 
             return pathTraverser.Active;
-        }
-
-        private void IncreaseObedience()
-        {
-            var domesticationStatus = entity.WatchedAttributes.GetOrAddTreeAttribute("domesticationstatus");
-            domesticationStatus.SetFloat("obedience", domesticationStatus.GetFloat("obedience") + 0.03f);
-            entity.WatchedAttributes.MarkPathDirty("domesticationstatus");
         }
 
         private bool BringToy()

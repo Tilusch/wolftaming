@@ -77,6 +77,50 @@
     "item-dogtoy": "Dog toy",
     "itemdesc-dogtoy": "Throw it! Your dog will love it.",
 
-    "wolftamingguide-title": "Taming guide: wolfes",
-    "wolftamingguide-text": "<strong>Taming guide: wolfes</strong>\n\nThis guide is an attempt to explain the taming mechanics introduced by the \"Wolf Taming\" mod.\n\nTo tame a wolf, you first need to kidnap a wolfpup. Once in your possession, start taming the pup by feeding it either bones or any type of raw meat. Whenever the pup receives food, you should get a chat message listing the current taming progress. When the taming progress reaches 100%, the wolf transforms into a dog.\nYou will notice a small indicator on how obedient your pet is when looking at it. Most commands will only be executed once a certain amount of obedience is reached.\n\nTo give commands to your newly acquired pet, crouch right-click on it and a dialogue listing all available commands will pop up.\n\nMost commands of the wolf are pretty straight forward. However the \"Stay\" command will not make your dog stay in that same place but instead give him a small circle of around 10 blocks to roam around freely.\n\nOnce tired, your dogs will prefer sleeping in pet cushions fitting their size. \n\nThere is a small variety of different dog collars to aid you in making your dog a little bit more dapper looking. The dog additionally is able to wear a small bagpack as well as armor and a helmet."
+    "item-dogboneflute": "Dog bone flute",
+    "itemdesc-dogboneflute": "Calls the dog that wears your collar, the same way a bone flute calls an elk. Sneak and use it on a creature to order an attack. Open the tool mode menu to choose your dog's stance or to call it off.",
+    "itemdesc-dogcollar-*": "Put it on an adult dog that nobody owns to make it yours. You can own one dog at a time. Taking the collar off releases the dog.",
+    "itemdesc-dogscarf-*": "Decoration for the collar slot. A scarf alone does not make a dog yours.",
+
+    "dogstance-passive": "Passive",
+    "dogstance-neutral": "Neutral",
+    "dogstance-protective": "Protective",
+    "dogstance-aggressive": "Aggressive",
+    "dogcommand-calloff": "Call off",
+
+    "doginfo-stance": "Stance: {0}",
+    "doginfo-unclaimed": "Unclaimed. A collar makes it yours.",
+    "doginfo-claimed": "This dog is now yours. It starts out neutral.",
+    "doginfo-released": "You released your dog.",
+    "doginfo-stanceset": "Your dog is now {0}.",
+    "doginfo-calledoff": "You called your dog off.",
+    "doginfo-attack": "Your dog goes after: {0}",
+    "pupinfo-fed": "Fed {0} of {1} portions",
+
+    "dogerror-notyourdog": "This is not your dog.",
+    "dogerror-claim-alreadyowndog": "You already own a dog. Take its collar off before you collar another one.",
+    "dogerror-claim-dead": "A collar cannot claim a dead dog.",
+    "dogerror-claim-notclaimable": "This animal cannot be claimed.",
+    "dogerror-collarfirst": "Put a collar on this dog first.",
+    "dogerror-bagnotempty": "Empty the backpack before you take it off.",
+    "dogerror-nodog": "You do not own a dog.",
+    "dogerror-dogfaraway": "Your dog is too far away to hear you.",
+    "dogerror-notavailable": "Your dog cannot do that right now.",
+    "dogerror-attack-stance": "Your dog only attacks on command while it is Protective or Aggressive.",
+    "dogerror-attack-notarget": "Look at the creature your dog should attack.",
+    "dogerror-attack-invalid": "Your dog will not attack that.",
+    "dogerror-attack-toofar": "That is too far away from your dog.",
+
+    "heldhelp-dogflute-call": "Call your dog",
+    "heldhelp-dogflute-attack": "Attack target",
+    "heldhelp-dogflute-stance": "Stance / call off",
+    "entityhelp-feed": "Feed",
+    "command-wolftaming-desc": "Wolf Taming commands",
+    "command-release-desc": "Give up the dog you own without taking its collar off, for a dog that is lost for good.",
+
+    "handbook-dogboneflute-title": "Commanding your dog",
+    "handbook-dogboneflute-text": "<hk>rightmouse</hk>: call your dog, like a bone flute calls an elk.\nSneak + <hk>rightmouse</hk> while looking at a creature: attack it (Protective or Aggressive stance).\n<hk>toolmodeselect</hk>: choose Passive, Neutral, Protective or Aggressive, or call your dog off.\nSee the <a href=\"handbook://wolftamingguide\">Wolf Taming guide</a> for details.",
+
+    "wolftamingguide-title": "Taming guide: wolves and dogs",
+    "wolftamingguide-companion-text": "<strong>Wolf Taming guide</strong>\n\n<strong>Raising a wolfdog</strong>\nFind a wild wolf pup and feed it. Right click the pup with a bone or with raw bushmeat, redmeat or poultry to put the food into its mouth. A pup needs a break of about one in-game hour between meals. It also eats raw meat that lies on the ground near it. Look at the pup to see how many portions it has eaten. After 12 portions it grows up at once into an adult wolfdog that does not belong to anyone yet. A pup that is not fed enough grows into an ordinary wild wolf after 14 days.\nPups that you buy from traders or that are born to your dogs do not need to be fed to grow up. After 14 days they become adults of their own breed.\n\n<strong>Making a dog yours</strong>\nHold a dog collar and press <hk>ctrl</hk> + <hk>rightmouse</hk> on the neck of an adult dog that nobody owns. From then on the dog is yours. You can own one dog at a time, in addition to an elk. If you already own a dog, a second collar is refused and stays in your hand, even while your first dog is far away.\nTaking the collar off (<hk>ctrl</hk> + <hk>rightmouse</hk> on the collar with an empty hand) releases the dog. To change collars without releasing it, use <hk>ctrl</hk> + <hk>rightmouse</hk> on the worn collar with the new collar in your hand. Scarves go into the same slot, but a scarf alone does not make a dog yours.\n\n<strong>Gear</strong>\nOnce a dog wears your collar, nobody but you can change its gear or open its backpack. Use <hk>ctrl</hk> + <hk>rightmouse</hk> on its back, body or head with a dog backpack, dog armor or dog helmet in hand, and with an empty hand to take a piece off again. Corgis wear only a collar or scarf. Armor and helmets reduce the damage your dog takes. <hk>rightmouse</hk> on a worn backpack opens its 8 slots. Its contents are kept when the world is saved, and it must be empty before it can be taken off.\n\n<strong>Following and calling</strong>\nYour dog follows you on its own while you travel and comes back to you after a fight. If it falls behind, play the <a href=\"handbook://item-wolftaming:dogboneflute\">Dog Bone Flute</a> with <hk>rightmouse</hk>. It calls your dog exactly like the bone flute calls an elk: the dog has to be loaded and within 1000 blocks, it walks to you, and if it is stuck or more than 200 blocks away it is brought to your side. The flute has the same 4 second pause between calls. A call also makes your dog drop whatever it was fighting.\n\n<strong>Stances and commands</strong>\nHold the Dog Bone Flute and press <hk>toolmodeselect</hk> to choose a stance. The icon at the top of the screen and the text shown when you look at your dog tell you the current one.\n• <strong>Passive</strong>: stops fighting at once and never fights, not even when hurt.\n• <strong>Neutral</strong>: fights back against whoever hurt it. A newly collared dog starts out neutral.\n• <strong>Protective</strong>: also attacks whoever hurts you and whatever you hit.\n• <strong>Aggressive</strong>: also hunts drifters, shivers, bowtorns and hyenas it notices on its own.\n<strong>Attack target</strong>: sneak and press <hk>rightmouse</hk> with the flute while you look at a creature up to 24 blocks away. Your dog must be Protective or Aggressive.\n<strong>Call off</strong>: choose Call off in the same menu (<hk>toolmodeselect</hk>). It works in every stance, stops the chase and cancels a bite that has not landed yet.\nYour dog never attacks you or your elk. It only fights other players and their animals on servers that allow PvP.\n\n<strong>Good to know</strong>\nFeed adult dogs the same way as pups. Well-fed females have pups when a male of the same breed is close by. Throw a dog toy and your dog fetches it. If a dog of yours is lost for good, the chat command /wolftaming release gives it up so that you can collar another one."
 }
