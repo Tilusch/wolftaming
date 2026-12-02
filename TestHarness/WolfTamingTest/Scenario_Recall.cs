@@ -255,7 +255,7 @@ namespace WolfTamingTest
             Check("taking the collar off stops the recall at once", wasRecalling && OwnerUid(dog) == null && !Recalling(dog) && Record(a, DogGroup) == null);
             Vec3d whereReleased = dog.Pos.XYZ;
             yield return Wait.Ms(5000);
-            Check("the released dog does not keep coming to its former owner", !Recalling(dog) && dog.Pos.XYZ.DistanceTo(whereReleased) < 10 && RecallTask(dog).allowTeleportCount == 0, "moved " + dog.Pos.XYZ.DistanceTo(whereReleased).ToString("0.0"));
+            Check("the released dog does not keep coming to its former owner", !Recalling(dog) && dog.Pos.XYZ.DistanceTo(whereReleased) < 4 && RecallTask(dog).allowTeleportCount == 0, "moved " + dog.Pos.XYZ.DistanceTo(whereReleased).ToString("0.0"));
             foreach (var w in Equip(a, dog, Collar1, "CollarAP")) yield return w;
             Check("the owner claims the dog again for the remaining checks", OwnerUid(dog) == a.Uid);
             ClearHotbar(a);
@@ -418,6 +418,39 @@ namespace WolfTamingTest
                 !othersCalled && bDog.Pos.XYZ.DistanceTo(bDogAt) < 3 && bDog.Pos.DistanceTo(a.Entity.Pos) > 25 && stray.Pos.DistanceTo(a.Entity.Pos) > 15,
                 "B's dog moved " + bDog.Pos.XYZ.DistanceTo(bDogAt).ToString("0.0") + ", ownerless dog is " + stray.Pos.DistanceTo(a.Entity.Pos).ToString("0.0") + " blocks from A");
             Check("Stay: it is still set to stay after the call", !Follows(dog));
+
+            // once the call has been answered the owner walks off: a staying dog must not be pulled along by
+            // the vanilla recall's automatic re-runs
+            yield return Wait.Until_(() => !Recalling(dog), 20000);
+            Vec3d arrivedAt = dog.Pos.XYZ, leaveFrom = a.Entity.Pos.XYZ;
+            bool recalledAgain = false; double movedAfterCall = 0;
+            listener = sapi.Event.RegisterGameTickListener(dt =>
+            {
+                recalledAgain |= Recalling(dog);
+                movedAfterCall = Math.Max(movedAfterCall, dog.Pos.XYZ.DistanceTo(arrivedAt));
+            }, 50);
+            for (int i = 1; i <= 30; i++) { a.SendPosition(leaveFrom.X - i, leaveFrom.Y, leaveFrom.Z); yield return Wait.Ms(200); }
+            yield return Wait.Ms(6000);
+            sapi.Event.UnregisterGameTickListener(listener);
+            Check("Stay: after answering a call the dog stays where it arrived instead of trailing its owner", !recalledAgain && movedAfterCall < 3 && dog.Pos.DistanceTo(a.Entity.Pos) > 20,
+                "recalled again=" + recalledAgain + ", moved " + movedAfterCall.ToString("0.0") + " blocks");
+
+            // Stay given while the dog is on its way from a call stops it there
+            a.SetToolMode(ToolFollow);
+            yield return Wait.Until_(() => Follows(dog), 3000);
+            Tasks(dog).OnShouldExecuteTask += HoldFollow;      // staging: only the flute moves the dog in this step
+            foreach (var w in MoveTo(a, Ground(dog.Pos.X - 32, dog.Pos.Z))) yield return w;
+            yield return Wait.Ms(500);
+            foreach (var w in UseHeldItem(a)) yield return w;
+            yield return Wait.Until_(() => Recalling(dog), 3000);
+            bool onItsWay = Recalling(dog) && dog.Pos.DistanceTo(a.Entity.Pos) > 15;
+            a.SetToolMode(ToolStay);
+            yield return Wait.For("Stay given during a call stops the dog on its way", () => onItsWay && !Follows(dog) && !Recalling(dog), 2000);
+            Vec3d stoppedAt = dog.Pos.XYZ;
+            yield return Wait.Ms(6000);
+            Check("the dog stopped by Stay does not start coming again", !Recalling(dog) && dog.Pos.XYZ.DistanceTo(stoppedAt) < 3 && RecallTask(dog).allowTeleportCount == 0, "moved " + dog.Pos.XYZ.DistanceTo(stoppedAt).ToString("0.0"));
+            Tasks(dog).OnShouldExecuteTask -= HoldFollow;
+
             a.SetToolMode(ToolFollow);
             yield return Wait.For("the owner tells the dog to follow again", () => Follows(dog), 3000);
             Vec3d againFrom = a.Entity.Pos.XYZ;

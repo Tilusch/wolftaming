@@ -15,7 +15,7 @@ namespace WolfTaming
     /// The Dog Bone Flute is the vanilla bone flute pointed at the dog ownership group instead of the elk's.
     ///
     ///   Right click            - call the dog. This is the unchanged vanilla flute code: same sound, cooldown,
-    ///                            range limit, health check and recall task as for an elk.
+    ///                            range limit and recall task as for an elk.
     ///   Shift + right click    - order the dog to attack the creature you are looking at (Protective/Aggressive).
     ///   Tool mode key (F)      - choose the stance, tell the dog to follow or stay, call it off, or give the
     ///                            attack order from the menu (Shift makes a rider dismount, the menu does not).
@@ -135,8 +135,9 @@ namespace WolfTaming
 
             if (!controls.ShiftKey)
             {
-                // Plain use: the vanilla flute, untouched. The only addition is a guard for the one case in
-                // which the vanilla code would throw: an owned animal that has no recall task.
+                // Plain use: the vanilla flute, untouched. The only addition is a guard that lets the vanilla
+                // code run only for the caller's own living dog that has the recall task (the vanilla code
+                // would throw without the task).
                 if (api.Side == EnumAppSide.Server && !CanRunVanillaRecall(byEntity)) return;
                 base.OnHeldInteractStart(slot, byEntity, blockSel, entitySel, firstEvent, ref handling);
                 return;
@@ -168,6 +169,10 @@ namespace WolfTaming
 
             Entity owned = api.World.GetEntityById(record.EntityId);
             if (owned == null) return true;
+
+            // Only the caller's own living, collared dog is ever called. The record and the dog's owner mark
+            // normally agree; if they ever do not, nothing is called.
+            if (!owned.Alive || DogCommon.GetOwnerUid(owned) != player.PlayerUID) return false;
 
             var taskManager = owned.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager;
             return taskManager != null && taskManager.AllTasks.Any(task => task is AiTaskComeToOwner);

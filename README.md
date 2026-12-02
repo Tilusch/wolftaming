@@ -19,16 +19,16 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 - Scarves use the same slot, but a scarf alone never makes a dog yours.
 
 ## Gear
-- Only the owner can change a dog's gear or open its backpack.
+- Once a dog wears your collar, nobody but you can change its gear or open its backpack. A dog nobody owns takes gear from anyone, like an elk nobody owns.
 - Ctrl + right click the dog's back, body or head with a dog backpack, dog armor or dog helmet to put it on, and with an empty hand to take it off. Corgis wear only a collar or scarf.
 - Armor and helmets reduce the damage the dog takes.
 - Right click a worn backpack to open its 8 slots. The contents are saved with the dog. A backpack has to be empty before it can be taken off.
 
 ## Following and calling
 - A newly collared dog follows its owner on its own and returns after a fight. It always walks and never teleports while following.
-- **Stay** and **Follow** in the flute's menu switch following off and on. A dog that was told to stay does not wander off; it still fights according to its stance and still answers the flute. A dog tied up with a rope does not follow either.
+- **Stay** and **Follow** in the flute's menu switch following off and on. A dog that was told to stay does not follow and does not wander off. It still fights according to its stance and still comes when you play the flute, and it then stays wherever the fight or the call took it; there is no fixed spot it walks back to. Stay also stops a call that is under way. A dog tied up with a rope does not follow either.
 - The **Dog Bone Flute** (knife + bone + rope in the crafting grid, the knife is kept) calls your dog with a plain right click. It is the vanilla bone flute pointed at dogs, so the rules are the elk's: the dog must be loaded and within 1000 blocks, it walks to you, it is moved to your side only if it is stuck or more than 200 blocks away, and the flute pauses 4 seconds between calls. A called dog walks at the elk's recall pace (`movespeed` 0.019 of the `cometoowner` task in `dog-adult.json`), which is slower than its normal following, so wait for it.
-- The call itself is exactly the elk's. Like an elk, a called dog may be called again automatically during the next 20 seconds. Those automatic re-runs are skipped in two cases only, because they would work against what a dog has and an elk does not: once a dog that is set to follow has reached you (its own following takes over), and while it is fighting. Set `"vanillaRecallReruns": true` on the `dogcompanion` behavior in `dog-adult.json` to keep them in every case.
+- The call itself is exactly the elk's. The vanilla recall also re-runs on its own for up to 20 seconds after each start. A dog keeps those re-runs as another try when a call did not get it to you. They are skipped where they would work against Follow / Stay and the stances: once the dog has reached you or you have chosen Follow or Stay since (a following dog then follows at its normal pace, a staying dog stays where it is), and while it is fighting, has a target or an attack order. Set `"vanillaRecallReruns": true` on the `dogcompanion` behavior in `dog-adult.json` to keep them in every case.
 - The bone flute calls only your elk and the Dog Bone Flute only your dog.
 
 ## Stances and commands
@@ -57,6 +57,7 @@ All commands use the Dog Bone Flute in your hand.
 - Feed adult dogs the same way as pups. Well-fed females have pups when a male of the same breed is close by.
 - Throw a dog toy and your dog fetches it.
 - Dogs tamed with older versions of this mod (which used PetAI) are not carried over. Take such a dog's collar off and put it back on to claim it.
+- You are free to collar another dog once your dog has died or you took its collar off. If a collared dog is removed from the world in another way while it is not loaded (for example a server admin regenerating the chunks it stands in), the game still counts it as yours and there is no command to clear that.
 - Gone together with PetAI: dog names, the Sit / Lie / Speak commands, obedience, pet cushions and the taming progress messages.
 
 ## Building

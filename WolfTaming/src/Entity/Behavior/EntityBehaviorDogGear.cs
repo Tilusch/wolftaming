@@ -291,13 +291,6 @@ namespace WolfTaming
                                 return;
                             }
                         }
-                        else if (!owned)
-                        {
-                            // 4. All other gear is for owned dogs only.
-                            if (server) DogCommon.SendError(serverPlayer, "collarfirst");
-                            handled = EnumHandling.PreventSubsequent;
-                            return;
-                        }
                     }
                 }
                 else if (!gearSlot.Empty && IsFilledBag(gearSlot.Itemstack))

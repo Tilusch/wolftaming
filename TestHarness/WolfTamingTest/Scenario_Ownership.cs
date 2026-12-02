@@ -65,10 +65,12 @@ namespace WolfTamingTest
             Check("scarf goes into the collar slot", GearCode(d1, "CollarAP") == Scarf, GearCode(d1, "CollarAP"));
             Check("a scarf alone does not claim the dog", OwnerUid(d1) == null && Record(a, DogGroup) == null);
 
-            // ---------------------------------------------------------------- owner-only gear is not available before a claim
+            // ---------------------------------------------------------------- like an elk nobody owns, an unclaimed dog takes gear from anyone
             foreach (var w in Equip(a, d1, Armor, "ArmorAP")) yield return w;
-            Check("armor is refused on an unclaimed dog and stays in the hand", GearSlot(d1, "ArmorAP").Empty && HotbarSlotOf(a, "dogarmor") >= 0);
-            Check("player is told to collar the dog first", SawMessage(a, "wolftaming-collarfirst"));
+            Check("armor goes onto an unclaimed dog, as on an elk nobody owns", GearCode(d1, "ArmorAP") == Armor, GearCode(d1, "ArmorAP"));
+            Check("armor alone does not claim the dog", OwnerUid(d1) == null && Record(a, DogGroup) == null);
+            foreach (var w in Strip(a, d1, "ArmorAP")) yield return w;
+            Check("the armor comes off an unclaimed dog again", GearSlot(d1, "ArmorAP").Empty && HotbarSlotOf(a, "dogarmor") >= 0);
 
             // ---------------------------------------------------------------- an actual collar claims (here: swapped in for the scarf)
             foreach (var w in Equip(a, d1, Collar1, "CollarAP")) yield return w;
@@ -222,6 +224,11 @@ namespace WolfTamingTest
             yield return Wait.For("owner tells the dog to stay with the flute's menu", () => !Follows(d1), 3000);
             ClearHotbar(a);
 
+            // Stage what an older version left on a dog that was lying mortally wounded when the world was saved.
+            d4.WatchedAttributes.SetInt("healthState", 2);
+            d4.WatchedAttributes.SetDouble("mortallyWoundedTotalHours", sapi.World.Calendar.TotalHours);
+            d4.WatchedAttributes.SetFloat("regenSpeed", 0);
+
             Note("ownersAtEnd", new { d1 = OwnerUid(d1), d3 = OwnerUid(d3), d4 = OwnerUid(d4), d5 = OwnerUid(d5), corgi = OwnerUid(corgi), elk = OwnerUid(elk) });
             Note("registryAtEnd", Ownership.OwnerShipsByPlayerUid.ToDictionary(k => k.Key, k => k.Value.ToDictionary(g => g.Key, g => g.Value.EntityId)));
             foreach (var w in LeaveAll()) yield return w;
@@ -246,7 +253,9 @@ namespace WolfTamingTest
             Check("restart: the dog is still told to stay", !Follows(d1));
             Check("restart: A still owns the elk too", OwnerUid(elk) == a.Uid && Record(a, ElkGroup)?.EntityId == elk.EntityId);
             Check("restart: F still owns their dog, B the corgi", OwnerUid(d4) == f.Uid && Record(f, DogGroup)?.EntityId == d4.EntityId && OwnerUid(corgi) == b.Uid && Record(b, DogGroup)?.EntityId == corgi.EntityId);
-            Check("restart: the dog released by command is still a stray wearing a collar", OwnerUid(d3) == null && GearSlot(d3, "CollarAP") != null && !GearSlot(d3, "CollarAP").Empty);
+            Check("restart: a dog saved in the old mortally wounded state regenerates again (leftover state removed)",
+                !d4.WatchedAttributes.HasAttribute("healthState") && !d4.WatchedAttributes.HasAttribute("mortallyWoundedTotalHours") && d4.WatchedAttributes.GetFloat("regenSpeed", 1) == 1 && d4.Alive);
+            Check("restart: the collared dog without an owner is still a stray wearing its collar", OwnerUid(d3) == null && GearSlot(d3, "CollarAP") != null && !GearSlot(d3, "CollarAP").Empty);
 
             // the one-dog rule still holds after the restart
             foreach (var w in Equip(a, d3, Collar1, "CollarAP")) yield return w;

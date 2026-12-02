@@ -289,13 +289,6 @@
                 }
             },
             {
-                "code": "dead",
-                "animation": "death",
-                "weight": 10,
-                "easeInSpeed": 3,
-                "blendMode": "average"
-            },
-            {
                 "code": "idle",
                 "animation": "idle",
                 "blendMode": "addAverage",
@@ -307,14 +300,6 @@
             {
                 "code": "sleep",
                 "animation": "sleep",
-                "easeInSpeed": 4,
-                "easeOutSpeed": 4,
-                "weight": 5,
-                "blendMode": "average"
-            },
-            {
-                "code": "wounded-idle",
-                "animation": "wounded-idle",
                 "easeInSpeed": 4,
                 "easeOutSpeed": 4,
                 "weight": 5,

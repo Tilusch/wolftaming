@@ -97,6 +97,16 @@ namespace WolfTaming
 
             ownerEvents = sapi.ModLoader.GetModSystem<Wolftaming>()?.OwnerEvents;
 
+            // Dogs saved by an older version may carry the vanilla "mortally wounded" state, which switched
+            // their natural regeneration off. That state no longer exists for dogs, so drop what it left behind.
+            if (entity.WatchedAttributes.HasAttribute("healthState"))
+            {
+                foreach (string key in new[] { "healthState", "mortallyWoundedTotalHours", "healthHealed", "regenSpeed" })
+                {
+                    entity.WatchedAttributes.RemoveAttribute(key);
+                }
+            }
+
             taskManager = entity.GetBehavior<EntityBehaviorTaskAI>()?.TaskManager;
             if (taskManager != null)
             {
@@ -136,8 +146,9 @@ namespace WolfTaming
             {
                 recallActive = false;
 
-                // Did the run end because the dog reached its owner? A dog that is set to follow is then kept
-                // close by its ordinary following, so the vanilla task's automatic re-runs are no longer wanted
+                // Did the run end because the dog reached its owner? Then the call has done its job: a dog
+                // that follows is kept close by its ordinary following, and a dog that was told to stay stays
+                // where it arrived. The vanilla task's automatic re-runs are no longer wanted
                 // (see OnShouldExecuteTask).
                 Entity owner = (sapi?.World.PlayerByUid(OwnerUid ?? "") as IServerPlayer)?.Entity;
                 if (owner != null && owner.Pos.Dimension == entity.Pos.Dimension && entity.Pos.SquareDistanceTo(owner.Pos) <= 5 * 5)
@@ -170,13 +181,15 @@ namespace WolfTaming
                 // A flute call starts the vanilla recall directly and never comes through here, so the call
                 // itself is exactly the elk's. What does come through here are the vanilla task's own re-runs:
                 // for 20 seconds after every start it may start again, and every re-run renews those 20
-                // seconds. They are left alone too, except where they would work against one of the two
-                // things a dog has and an elk does not:
-                //   - following: once a run has brought a following dog to its owner, its ordinary (faster)
-                //     following takes over. A dog that is set to stay keeps every vanilla re-run.
+                // seconds. They are kept for what they are needed for, another try after a run that did not
+                // get the dog to its owner, and skipped where they would work against the two things a dog
+                // has and an elk does not:
+                //   - Follow / Stay: once a run has brought the dog to its owner, or the owner has given a
+                //     Follow or Stay command since. A following dog then follows at its normal pace; a dog
+                //     that was told to stay must not be pulled after its owner again.
                 //   - stances: while the dog is fighting, has a reason to, or has an attack order.
                 // Set "vanillaRecallReruns": true on this behavior to keep every vanilla re-run regardless.
-                if (!vanillaRecallReruns && ((recallArrived && Following) || HasActiveOrder() || IsFightingNow() || GetPriorityTarget() != null)) return false;
+                if (!vanillaRecallReruns && (recallArrived || HasActiveOrder() || IsFightingNow() || GetPriorityTarget() != null)) return false;
                 recallSelfStartMs = entity.World.ElapsedMilliseconds;
             }
             return true;
@@ -450,15 +463,8 @@ namespace WolfTaming
 
             long now = entity.World.ElapsedMilliseconds;
 
-            if (recallActive && taskManager != null)
-            {
-                // An order given during a recall replaces the recall.
-                for (int slot = 0; slot < AiTaskManager.ActiveTasksSlotsNumber; slot++)
-                {
-                    if (taskManager.ActiveTasksBySlot[slot] is AiTaskComeToOwner) taskManager.StopTask(slot);
-                }
-                recallActive = false;
-            }
+            // An order given during a recall replaces the recall.
+            if (recallActive) StopRecall();
             recallBlocksCombatUntilMs = 0;
 
             orderedTargetId = target.EntityId;
@@ -487,19 +493,21 @@ namespace WolfTaming
             if (!entity.Alive) return "notavailable";
 
             entity.WatchedAttributes.SetBool(DogCommon.FollowAttribute, follow);
-            if (follow)
+
+            // The latest command wins over an earlier flute call: no automatic re-runs of that call from here
+            // on. Following takes over, or the dog stays.
+            recallArrived = true;
+
+            if (!follow && taskManager != null)
             {
-                // Following takes over from here, also if the last flute call has not been answered fully.
-                recallArrived = true;
-            }
-            else if (taskManager != null)
-            {
-                // Stay where you are: stop walking after the owner or around.
+                // Stay where you are: stop walking after the owner or around, also in the middle of a call.
+                StopRecall();
                 for (int slot = 0; slot < AiTaskManager.ActiveTasksSlotsNumber; slot++)
                 {
                     IAiTask active = taskManager.ActiveTasksBySlot[slot];
                     if (active is AiTaskDogFollowOwner || active is AiTaskWander) taskManager.StopTask(slot);
                 }
+                entity.GetBehavior<EntityBehaviorTaskAI>()?.PathTraverser?.Stop();
             }
             return null;
         }
@@ -521,17 +529,34 @@ namespace WolfTaming
 
             // A call that is still under way ends with the ownership: a released dog neither keeps walking
             // to its former owner nor gets teleported to them.
+            StopRecall();
+            recallArrived = false;
+        }
+
+        /// <summary>
+        /// Cancels a flute call that is under way. The vanilla recall task does not stop the path walker when
+        /// it is stopped, so the dog would walk out the rest of its path; that is stopped here as well.
+        /// </summary>
+        private void StopRecall()
+        {
+            recallActive = false;
             if (taskManager == null) return;
+
             foreach (IAiTask task in taskManager.AllTasks)
             {
                 if (task is AiTaskComeToOwner recall) recall.allowTeleportCount = 0;
             }
+
+            bool stopped = false;
             for (int slot = 0; slot < AiTaskManager.ActiveTasksSlotsNumber; slot++)
             {
-                if (taskManager.ActiveTasksBySlot[slot] is AiTaskComeToOwner) taskManager.StopTask(slot);
+                if (taskManager.ActiveTasksBySlot[slot] is AiTaskComeToOwner)
+                {
+                    taskManager.StopTask(slot);
+                    stopped = true;
+                }
             }
-            recallActive = false;
-            recallArrived = false;
+            if (stopped) entity.GetBehavior<EntityBehaviorTaskAI>()?.PathTraverser?.Stop();
         }
 
         private void ClearOrder()
