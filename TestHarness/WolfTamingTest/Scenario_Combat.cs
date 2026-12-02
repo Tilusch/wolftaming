@@ -360,11 +360,19 @@ namespace WolfTamingTest
             foreach (var w in Observe(dog, b.Entity, 2500, (f, l) => { fought = f; })) yield return w;
             Check("PvP off: an attack order on a player is refused", !fought && Health(b.Entity) >= bBefore && SawMessage(a, "wolftaming-attack-invalid"));
             int invalidBefore = MessageCount(a, "wolftaming-attack-invalid");
+            // B tells their dog to stay, so that it stands still as a target instead of walking after B.
+            foreach (var w in Hold(b, fb)) yield return w;
+            b.SetToolMode(ToolStay);
+            yield return Wait.Until_(() => !Follows(dogB), 3000);
             PutAt(dogB, Ground(a.Entity.Pos.X + 6, a.Entity.Pos.Z + 6));
             yield return Wait.Ms(1500);
             foreach (var w in OrderAttack(a, fa, dogB)) yield return w;
             foreach (var w in Observe(dog, dogB, 2500, (f, l) => { fought = f; })) yield return w;
-            Check("PvP off: an attack order on another player's dog is refused", !fought && MessageCount(a, "wolftaming-attack-invalid") > invalidBefore);
+            Check("PvP off: an attack order on another player's dog is refused", !fought && MessageCount(a, "wolftaming-attack-invalid") > invalidBefore,
+                "dogB " + dogB.Pos.DistanceTo(a.Entity.Pos).ToString("0.0") + " blocks from A, follows: " + Follows(dogB));
+            foreach (var w in Hold(b, fb)) yield return w;
+            b.SetToolMode(ToolFollow);
+            yield return Wait.Until_(() => Follows(dogB), 3000);
 
             // PvP on: the same hit is answered
             server.Config.AllowPvP = true;
