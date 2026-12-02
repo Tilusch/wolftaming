@@ -9,7 +9,8 @@ namespace WolfTaming
     /// <summary>
     /// Everyday following: a collared dog walks after its owner. This is the vanilla "stay close to entity"
     /// task aimed at the owner instead of at a species. It never teleports. Calling the dog from far away is
-    /// the Dog Bone Flute's job and uses the separate vanilla recall task.
+    /// the Dog Bone Flute's job and uses the separate vanilla recall task. The owner switches following
+    /// on and off with the flute's Follow and Stay commands.
     ///
     /// JSON: the vanilla keys (movespeed, maxDistance, animation ...) plus the optional maxFollowDistance,
     /// beyond which this block leaves the job to a faster block.
@@ -59,8 +60,8 @@ namespace WolfTaming
         {
             if (entity.World.ElapsedMilliseconds < cooldownUntilMs) return false;
             if (!PreconditionsSatisfied()) return false;
-            if (companion != null && (companion.InCombat || companion.RecallActive)) return false;
-            if (IsTiedUp()) return false;      // a rope is how a collared dog is told to stay
+            if (companion != null && (!companion.Following || companion.InCombat || companion.RecallActive)) return false;
+            if (IsTiedUp()) return false;      // a dog on a rope stays where it is tied
 
             Entity owner = ResolveOwner();
             if (owner == null)
@@ -80,7 +81,7 @@ namespace WolfTaming
         public override bool ContinueExecute(float dt)
         {
             if (targetEntity == null || !targetEntity.Alive) return false;
-            if (DogCommon.GetOwnerUid(entity) == null) return false;
+            if (DogCommon.GetOwnerUid(entity) == null || !DogCommon.IsFollowing(entity)) return false;
 
             // The path finder only reaches so far. When it found no route because the owner is too far ahead,
             // head straight for the owner instead of standing still; a proper path is searched again on the

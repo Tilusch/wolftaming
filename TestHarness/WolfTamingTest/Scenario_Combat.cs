@@ -12,6 +12,11 @@ namespace WolfTamingTest
 {
     public partial class HarnessSystem
     {
+        // entries of the Dog Bone Flute's tool mode menu (0 to 3 are the four stances)
+        const int ToolFollow = 4, ToolStay = 5, ToolCallOff = 6, ToolAttack = 7;
+
+        static bool Follows(Entity dog) => dog.WatchedAttributes.GetBool("wolftamingFollow", true);
+
         Entity Dummy(Vec3d pos, string tag = null) => Spawn("game:strawdummy", pos, tag);
 
         IEnumerable<Wait> SetStance(Bot b, int fluteSlot, Entity dog, int stance)
@@ -24,7 +29,7 @@ namespace WolfTamingTest
         IEnumerable<Wait> CallOff(Bot b, int fluteSlot)
         {
             foreach (var w in Hold(b, fluteSlot)) yield return w;
-            b.SetToolMode(4);
+            b.SetToolMode(ToolCallOff);
             yield return Wait.Ms(200);
         }
 
@@ -160,7 +165,7 @@ namespace WolfTamingTest
             a.LookAt(xm.Pos.XYZ.Add(0, 1.2, 0));
             yield return Wait.Ms(650);
             int goesAfter = MessageCount(a, "goes after");
-            a.SetToolMode(5);
+            a.SetToolMode(ToolAttack);
             yield return Wait.For("Attack target from the tool mode menu sends the dog after the creature in sight", () => CombatTarget(dog) == xm, 4000);
             Check("the menu order is confirmed and leaves the stance unchanged", MessageCount(a, "goes after") == goesAfter + 1 && Stance(dog) == 2);
             foreach (var w in CallOff(a, fa)) yield return w;

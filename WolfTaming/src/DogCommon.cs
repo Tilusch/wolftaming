@@ -42,11 +42,8 @@ namespace WolfTaming
         /// <summary>Watched attribute (int) holding the <see cref="EnumDogStance"/> of an owned dog.</summary>
         public const string StanceAttribute = "wolftamingStance";
 
-        /// <summary>
-        /// Watched attribute (string) remembering who collared the dog. The vanilla system forgets the owner
-        /// the moment the dog dies; this copy keeps strangers away from the gear on the corpse.
-        /// </summary>
-        public const string CollarOwnerAttribute = "wolftamingCollarOwner";
+        /// <summary>Watched attribute (bool): true (or absent) = the dog follows its owner, false = it stays.</summary>
+        public const string FollowAttribute = "wolftamingFollow";
 
         public static readonly string[] StanceLangKeys =
         {
@@ -67,6 +64,11 @@ namespace WolfTaming
             int value = entity.WatchedAttributes.GetInt(StanceAttribute, (int)EnumDogStance.Neutral);
             if (value < (int)EnumDogStance.Passive || value > (int)EnumDogStance.Aggressive) return EnumDogStance.Neutral;
             return (EnumDogStance)value;
+        }
+
+        public static bool IsFollowing(Entity entity)
+        {
+            return entity.WatchedAttributes.GetBool(FollowAttribute, true);
         }
 
         public static string StanceName(EnumDogStance stance, string languageCode = null)

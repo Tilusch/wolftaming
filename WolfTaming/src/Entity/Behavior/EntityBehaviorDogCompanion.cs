@@ -60,6 +60,9 @@ namespace WolfTaming
         public string OwnerUid => DogCommon.GetOwnerUid(entity);
         public EnumDogStance Stance => DogCommon.GetStance(entity);
 
+        /// <summary>Follow or stay, as chosen by the owner with the flute. A newly collared dog follows.</summary>
+        public bool Following => DogCommon.IsFollowing(entity);
+
         /// <summary>A dog nobody owns behaves like a neutral one: it only defends itself.</summary>
         public EnumDogStance EffectiveStance => OwnerUid == null ? EnumDogStance.Neutral : Stance;
 
@@ -133,8 +136,9 @@ namespace WolfTaming
             {
                 recallActive = false;
 
-                // Did the run end because the dog reached its owner? From then on ordinary following keeps it
-                // close, so the vanilla task's automatic re-runs are no longer wanted (see OnShouldExecuteTask).
+                // Did the run end because the dog reached its owner? A dog that is set to follow is then kept
+                // close by its ordinary following, so the vanilla task's automatic re-runs are no longer wanted
+                // (see OnShouldExecuteTask).
                 Entity owner = (sapi?.World.PlayerByUid(OwnerUid ?? "") as IServerPlayer)?.Entity;
                 if (owner != null && owner.Pos.Dimension == entity.Pos.Dimension && entity.Pos.SquareDistanceTo(owner.Pos) <= 5 * 5)
                 {
@@ -158,19 +162,21 @@ namespace WolfTaming
 
         private bool OnShouldExecuteTask(IAiTask task)
         {
+            // Stay: an owned dog that was told to stay does not wander off.
+            if (task is AiTaskWander && OwnerUid != null && !Following) return false;
+
             if (task is AiTaskComeToOwner)
             {
-                // A flute call starts the vanilla recall directly and never comes through here. What does come
-                // through here are the vanilla task's own re-runs: for 20 seconds after every start it may
-                // start again, and every re-run renews those 20 seconds. On an elk that is harmless. A dog has
-                // faster ordinary following and may be in a fight, both of which the recall would keep
-                // interrupting. So the re-runs are kept only for what they are needed for, another try after
-                // a run that did not get the dog to its owner, and are skipped
-                //   - once a run has brought the dog to its owner (following takes over),
-                //   - while the dog is fighting or has a reason to, and
-                //   - while an attack order given after the call is in force.
-                // Set "vanillaRecallReruns": true on this behavior to keep every vanilla re-run instead.
-                if (!vanillaRecallReruns && (recallArrived || HasActiveOrder() || IsFightingNow() || GetPriorityTarget() != null)) return false;
+                // A flute call starts the vanilla recall directly and never comes through here, so the call
+                // itself is exactly the elk's. What does come through here are the vanilla task's own re-runs:
+                // for 20 seconds after every start it may start again, and every re-run renews those 20
+                // seconds. They are left alone too, except where they would work against one of the two
+                // things a dog has and an elk does not:
+                //   - following: once a run has brought a following dog to its owner, its ordinary (faster)
+                //     following takes over. A dog that is set to stay keeps every vanilla re-run.
+                //   - stances: while the dog is fighting, has a reason to, or has an attack order.
+                // Set "vanillaRecallReruns": true on this behavior to keep every vanilla re-run regardless.
+                if (!vanillaRecallReruns && ((recallArrived && Following) || HasActiveOrder() || IsFightingNow() || GetPriorityTarget() != null)) return false;
                 recallSelfStartMs = entity.World.ElapsedMilliseconds;
             }
             return true;
@@ -375,14 +381,6 @@ namespace WolfTaming
         {
             if (sapi == null || damage <= 0 || damageSource == null || damageSource.Type == EnumDamageType.Heal) return;
 
-            // As before: an owned dog that is down (mortally wounded) cannot be finished off while it waits
-            // for its owner to heal it. This behavior is listed before "mortallywoundable" and "health".
-            if (OwnerUid != null && entity.GetBehavior<EntityBehaviorMortallyWoundable>()?.HealthState == EnumEntityHealthState.MortallyWounded)
-            {
-                damage = 0;
-                return;
-            }
-
             Entity cause = damageSource.GetCauseEntity();
             if (cause == null || cause.EntityId == entity.EntityId) return;
 
@@ -440,7 +438,7 @@ namespace WolfTaming
         {
             if (sapi == null) return "notavailable";
             if (!IsOwnedBy(byPlayer)) return "notyourdog";
-            if (!entity.Alive || IsMortallyWounded()) return "notavailable";
+            if (!entity.Alive) return "notavailable";
             if (Stance < EnumDogStance.Protective) return "attack-stance";
 
             if (target == null || target.EntityId == entity.EntityId || !IsCombatant(target)
@@ -481,10 +479,36 @@ namespace WolfTaming
             return null;
         }
 
-        /// <summary>Called when a collar claims this dog. A newly claimed dog always starts out neutral.</summary>
+        /// <summary>Follow (true) or stay (false). Returns null on success, otherwise the error code to show.</summary>
+        public string TrySetFollowing(IServerPlayer byPlayer, bool follow)
+        {
+            if (sapi == null) return "notavailable";
+            if (!IsOwnedBy(byPlayer)) return "notyourdog";
+            if (!entity.Alive) return "notavailable";
+
+            entity.WatchedAttributes.SetBool(DogCommon.FollowAttribute, follow);
+            if (follow)
+            {
+                // Following takes over from here, also if the last flute call has not been answered fully.
+                recallArrived = true;
+            }
+            else if (taskManager != null)
+            {
+                // Stay where you are: stop walking after the owner or around.
+                for (int slot = 0; slot < AiTaskManager.ActiveTasksSlotsNumber; slot++)
+                {
+                    IAiTask active = taskManager.ActiveTasksBySlot[slot];
+                    if (active is AiTaskDogFollowOwner || active is AiTaskWander) taskManager.StopTask(slot);
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Called when a collar claims this dog. A newly claimed dog always starts out neutral and following.</summary>
         public void OnClaimed()
         {
             entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)EnumDogStance.Neutral);
+            entity.WatchedAttributes.SetBool(DogCommon.FollowAttribute, true);
             Disengage(false);
         }
 
@@ -492,6 +516,7 @@ namespace WolfTaming
         public void OnReleased()
         {
             entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)EnumDogStance.Neutral);
+            entity.WatchedAttributes.SetBool(DogCommon.FollowAttribute, true);
             Disengage(false);
 
             // A call that is still under way ends with the ownership: a released dog neither keeps walking
@@ -507,12 +532,6 @@ namespace WolfTaming
             }
             recallActive = false;
             recallArrived = false;
-        }
-
-        private bool IsMortallyWounded()
-        {
-            var wounded = entity.GetBehavior<EntityBehaviorMortallyWoundable>();
-            return wounded != null && wounded.HealthState != EnumEntityHealthState.Normal;
         }
 
         private void ClearOrder()
@@ -578,6 +597,7 @@ namespace WolfTaming
             if (OwnerUid != null)
             {
                 infotext.AppendLine(Lang.Get("wolftaming:doginfo-stance", DogCommon.StanceName(Stance)));
+                infotext.AppendLine(Lang.Get(Following ? "wolftaming:doginfo-mode-follow" : "wolftaming:doginfo-mode-stay"));
             }
             else
             {

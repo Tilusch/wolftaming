@@ -25,8 +25,10 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 - Right click a worn backpack to open its 8 slots. The contents are saved with the dog. A backpack has to be empty before it can be taken off.
 
 ## Following and calling
-- A collared dog follows its owner on its own and returns after a fight. It always walks and never teleports while following. To make it stay somewhere, tie it up with a rope.
-- The **Dog Bone Flute** (knife + bone + rope in the crafting grid, the knife is kept) calls your dog with a plain right click. It is the vanilla bone flute pointed at dogs, so the rules are the elk's: the dog must be loaded and within 1000 blocks, it walks to you, it is moved to your side only if it is stuck or more than 200 blocks away, and the flute pauses 4 seconds between calls. A called dog walks at the elk's recall pace (`movespeed` 0.019 of the `cometoowner` task in `dog-adult.json`), which is slower than its normal following, so wait for it. Once it has reached you it follows normally again: unlike an elk, a dog that has arrived is not re-called automatically for the following 20 seconds, because its own following takes over (set `"vanillaRecallReruns": true` on the `dogcompanion` behavior in `dog-adult.json` to keep the vanilla re-runs).
+- A newly collared dog follows its owner on its own and returns after a fight. It always walks and never teleports while following.
+- **Stay** and **Follow** in the flute's menu switch following off and on. A dog that was told to stay does not wander off; it still fights according to its stance and still answers the flute. A dog tied up with a rope does not follow either.
+- The **Dog Bone Flute** (knife + bone + rope in the crafting grid, the knife is kept) calls your dog with a plain right click. It is the vanilla bone flute pointed at dogs, so the rules are the elk's: the dog must be loaded and within 1000 blocks, it walks to you, it is moved to your side only if it is stuck or more than 200 blocks away, and the flute pauses 4 seconds between calls. A called dog walks at the elk's recall pace (`movespeed` 0.019 of the `cometoowner` task in `dog-adult.json`), which is slower than its normal following, so wait for it.
+- The call itself is exactly the elk's. Like an elk, a called dog may be called again automatically during the next 20 seconds. Those automatic re-runs are skipped in two cases only, because they would work against what a dog has and an elk does not: once a dog that is set to follow has reached you (its own following takes over), and while it is fighting. Set `"vanillaRecallReruns": true` on the `dogcompanion` behavior in `dog-adult.json` to keep them in every case.
 - The bone flute calls only your elk and the Dog Bone Flute only your dog.
 
 ## Stances and commands
@@ -36,7 +38,7 @@ All commands use the Dog Bone Flute in your hand.
 |---|---|
 | Right click | Call your dog (also makes it drop its current fight) |
 | Shift + right click while looking at a creature | **Attack target**, up to 24 blocks away. Needs the Protective or Aggressive stance |
-| Tool mode key (F by default) | Choose the stance, **Call off**, or **Attack target** (the creature you are looking at; use this while riding, because Shift dismounts) |
+| Tool mode key (F by default) | Choose the stance, **Follow** or **Stay**, **Call off**, or **Attack target** (the creature you are looking at; use this while riding, because Shift dismounts) |
 
 | Stance | Behavior |
 |---|---|
@@ -45,18 +47,17 @@ All commands use the Dog Bone Flute in your hand.
 | Protective | Also attacks whoever hurts you and whatever you hit |
 | Aggressive | Also hunts drifters, shivers, bowtorns and hyenas on its own |
 
-- The current stance is shown as an icon at the top of the screen while you hold the flute, and in the text shown when you look at your dog.
+- The current stance is shown as an icon at the top of the screen while you hold the flute. The text shown when you look at your dog gives its stance and whether it follows or stays.
 - **Call off** works in every stance. It stops the chase and cancels a bite that has not landed yet. A dog that is hurt again afterwards still defends itself, and an Aggressive dog starts hunting again after about 10 seconds; choose Passive to keep it out of a fight completely.
 - A dog never attacks its owner or its owner's elk. It fights other players and their animals only on servers that allow PvP.
 - Pups do not fight. An adult dog that nobody has collared defends itself when it is hurt, like a Neutral dog.
-- A collared dog that is struck down is badly wounded instead of killed and takes no further damage. Heal it within a day.
+- Dogs cannot be healed with poultices, and there is no "downed" state: a dog that is killed is dead. Its owner can then collar another dog, and whatever it wore can be taken off the body by anyone.
 
 ## Good to know
 - Feed adult dogs the same way as pups. Well-fed females have pups when a male of the same breed is close by.
 - Throw a dog toy and your dog fetches it.
-- If a dog of yours is lost for good, the chat command `/wolftaming release` gives it up so that you can collar another one.
 - Dogs tamed with older versions of this mod (which used PetAI) are not carried over. Take such a dog's collar off and put it back on to claim it.
-- Gone together with PetAI: naming dogs (existing names are still shown), the Sit / Lie / Speak / Stay commands, obedience, pet cushions and the taming progress messages.
+- Gone together with PetAI: dog names, the Sit / Lie / Speak commands, obedience, pet cushions and the taming progress messages.
 
 ## Building
 Set `VINTAGE_STORY` to your game folder and run `bash build.sh`. The packaged mod is written to `Releases/`.

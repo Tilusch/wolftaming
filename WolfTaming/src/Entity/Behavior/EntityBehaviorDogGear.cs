@@ -40,16 +40,8 @@ namespace WolfTaming
             base.AfterInitialized(onFirstSpawn);
             if (entity.World.Side != EnumAppSide.Server || !entity.Alive) return;
 
-            // Repair anything that does not match the rule "owned if and only if a collar is worn".
-            string ownerUid = DogCommon.GetOwnerUid(entity);
-            if (ownerUid != null && !WearsCollar)
-            {
-                Release(null);
-                ownerUid = null;
-            }
-
-            if (ownerUid == null) entity.WatchedAttributes.RemoveAttribute(DogCommon.CollarOwnerAttribute);
-            else entity.WatchedAttributes.SetString(DogCommon.CollarOwnerAttribute, ownerUid);
+            // An owned dog always wears a collar. Repair the one state that breaks this rule.
+            if (DogCommon.GetOwnerUid(entity) != null && !WearsCollar) Release(null);
         }
 
         #region Collar and ownership
@@ -86,18 +78,12 @@ namespace WolfTaming
         private string OwnershipGroupCode => entity.GetBehavior<EntityBehaviorOwnable>()?.Group;
 
         /// <summary>
-        /// Who may touch the gear: everybody while the dog is unowned, only the owner once it is owned,
-        /// and only the last owner once it is dead.
+        /// Who may touch the gear: everybody while the dog is unowned, only the owner once it is owned.
+        /// As with an elk, a dead dog has no owner any more.
         /// </summary>
         public bool MayAccess(EntityPlayer player)
         {
             if (player == null) return false;
-
-            if (!entity.Alive)
-            {
-                string lastOwnerUid = entity.WatchedAttributes.GetString(DogCommon.CollarOwnerAttribute);
-                return lastOwnerUid == null || lastOwnerUid == player.PlayerUID;
-            }
 
             string ownerUid = DogCommon.GetOwnerUid(entity);
             return ownerUid == null || ownerUid == player.PlayerUID;
@@ -166,7 +152,6 @@ namespace WolfTaming
             Ownership.ClaimOwnership(entity, player);
             if (DogCommon.GetOwnerUid(entity) != player.PlayerUID) return;
 
-            entity.WatchedAttributes.SetString(DogCommon.CollarOwnerAttribute, player.PlayerUID);
             entity.GetBehavior<EntityBehaviorDogCompanion>()?.OnClaimed();
             CloseForeignBagSessions();
             DogCommon.SendInfo(player.Player as IServerPlayer, "claimed");
@@ -200,7 +185,6 @@ namespace WolfTaming
             Ownership.RemoveOwnership(entity);
             // RemoveOwnership only acts when the registry still points at this dog. Make sure the dog itself is free either way.
             entity.WatchedAttributes.RemoveAttribute("ownedby");
-            entity.WatchedAttributes.RemoveAttribute(DogCommon.CollarOwnerAttribute);
             entity.GetBehavior<EntityBehaviorDogCompanion>()?.OnReleased();
             DogCommon.SendInfo(byPlayer?.Player as IServerPlayer, "released");
         }
@@ -274,12 +258,6 @@ namespace WolfTaming
 
                     if (fitsSlot)
                     {
-                        if (!entity.Alive)
-                        {
-                            handled = EnumHandling.PreventSubsequent;
-                            return;
-                        }
-
                         bool collarSlot = category == DogCommon.CollarCategory;
                         bool owned = DogCommon.GetOwnerUid(entity) != null;
 

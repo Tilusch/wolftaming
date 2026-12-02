@@ -38,8 +38,8 @@ Give yourself items with `/giveitem <code>`.
 1. Hold the Dog bone flute. Expect hints for right click (call), Shift + right click (attack target) and
    F (stance / commands), and a letter icon for the current stance at the top of the screen
    (Pa, Ne, Pr, Ag).
-2. Press F. Expect six entries: Passive, Neutral, Protective, Aggressive and, on a second row, Call off
-   and Attack target.
+2. Press F. Expect eight entries: Passive, Neutral, Protective, Aggressive and, on a second row, Follow,
+   Stay, Call off and Attack target.
    Pick Protective: expect "Your dog is now Protective." and the icon and the dog's info text to change.
 3. Walk 30 blocks away, right click. Expect the elk-call sound, the flute animation and the dog coming
    to you. A second click within 4 seconds does nothing.
@@ -49,9 +49,12 @@ Give yourself items with `/giveitem <code>`.
    the dog stops and returns to you.
 6. Ride your elk, look at the straw dummy, press F and choose Attack target. Expect the same attack without
    being dismounted.
-7. Tie the dog to a fence with a rope and walk away. Expect it to stay.
+7. F, Stay, then walk away. Expect the dog to stay where it is, its info text to say "Told to stay", and the
+   flute to still call it. F, Follow: it comes along again.
+8. Tie the dog to a fence with a rope and walk away. Expect it to stay.
 
 ## 5. Things to watch for
-- Dogs that had a name in an older world still show it; dogs without a name show their breed name.
+- Dogs show their breed name (names from older worlds are no longer displayed).
+- A poultice used on a hurt dog (Ctrl + right click) must not heal it. A dog brought to 0 health dies at once.
 - Attack animations, the run and trot animations while following, and the recall trot look right for every
   breed (wolf, hunting, shepherd, corgi, peach).

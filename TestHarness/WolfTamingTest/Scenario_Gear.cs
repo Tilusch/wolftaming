@@ -136,6 +136,49 @@ namespace WolfTamingTest
             Check("a real sword hit hurts the armored dog less than the bare dog", swordArmored > 0 && swordBare > swordArmored * 2, "armored " + swordArmored.ToString("0.###") + " vs bare " + swordBare.ToString("0.###"));
             Check("a passive dog does not bite back at the player who hit it", !Fighting(dog));
 
+            // ---------------------------------------------------------------- dogs cannot be healed (a vanilla elk can)
+            Entity elk = Spawn("game:tameddeer-elk-male-adult", Ground(home.X + 7, home.Z + 6), "gearelk");
+            yield return Wait.Ms(1200);
+            var dogHealth = dog.GetBehavior<EntityBehaviorHealth>();
+            var elkHealth = elk.GetBehavior<EntityBehaviorHealth>();
+            HealFully(dog); HealFully(elk);
+            Hurt(dog, b.Entity, 8f); Hurt(elk, b.Entity, 8f);
+            a.Entity.ReceiveDamage(new DamageSource { Source = EnumDamageSource.Internal, Type = EnumDamageType.Injury }, 6f);
+            yield return Wait.Ms(300);
+            Check("the game's own test for healing items: a hurt elk is healable, a hurt dog is not",
+                elkHealth.IsHealable(a.Entity) && !dogHealth.IsHealable(a.Entity) && dogHealth.Health < dogHealth.MaxHealth,
+                "elk " + elkHealth.IsHealable(a.Entity) + ", dog " + dogHealth.IsHealable(a.Entity));
+
+            ClearHotbar(a);
+            int poultice = Give(a, "game:poultice-linen-horsetail", 4);
+            foreach (var w in Hold(a, poultice)) yield return w;
+            float gainedOnElk = 0, gainedOnDog = 0, ownerGainWithDog = 0;
+            foreach (Entity target in new[] { elk, dog })
+            {
+                foreach (var w in StandNextTo(a, target)) yield return w;
+                a.LookAt(target.Pos.XYZ.Add(0, target.SelectionBox.Y2 * 0.5, 0));
+                yield return Wait.Ms(400);
+                float targetBefore = Health(target), ownerBefore = Health(a.Entity);
+                int stackBefore = Hotbar(a, poultice).StackSize;
+                a.Key(EnumEntityAction.CtrlKey, true);
+                yield return Wait.Ms(100);
+                a.HandInteraction(EnumHandInteractNw.StartHeldItemUse, EnumHandInteract.HeldItemInteract, target);
+                yield return Wait.Until_(() => Hotbar(a, poultice).StackSize < stackBefore, 6000);      // applied after 3 s
+                a.HandInteraction(EnumHandInteractNw.StopHeldItemUse, EnumHandInteract.HeldItemInteract, target, -1, false, 0);
+                a.Key(EnumEntityAction.CtrlKey, false);
+                yield return Wait.Ms(11500);             // the poultice heals over 10 s
+                if (target == elk) gainedOnElk = Health(elk) - targetBefore;
+                else { gainedOnDog = Health(dog) - targetBefore; ownerGainWithDog = Health(a.Entity) - ownerBefore; }
+            }
+            Note("poultice", new { gainedOnElk, gainedOnDog, ownerGainWithDog });
+            Check("a poultice applied to the elk heals the elk", gainedOnElk > 2, gainedOnElk.ToString("0.00"));
+            Check("a poultice applied to the dog does not heal the dog (it goes to the player instead, as on any animal that cannot be healed)",
+                gainedOnDog < 1 && ownerGainWithDog > 2, "dog +" + gainedOnDog.ToString("0.00") + ", player +" + ownerGainWithDog.ToString("0.00"));
+            elk.Die(EnumDespawnReason.Removed);
+            HealFully(dog); HealFully(a.Entity);
+            ClearHotbar(a);
+            flute = Give(a, DogFlute);
+
             // ---------------------------------------------------------------- corgi: collar-only layout
             foreach (var w in Equip(a, corgi, Scarf, "CollarAP")) yield return w;
             Check("corgi accepts a scarf", GearCode(corgi, "CollarAP") == Scarf);
@@ -215,9 +258,9 @@ namespace WolfTamingTest
             yield return Wait.For("owner sets Protective after re-claiming", () => Stance(dog) == 2, 3000);
             int bFlute = Give(b, DogFlute);
             foreach (var w in Hold(b, bFlute)) yield return w;
-            b.SetToolMode(3); b.SetToolMode(0); b.SetToolMode(4);
+            b.SetToolMode(3); b.SetToolMode(0); b.SetToolMode(ToolStay); b.SetToolMode(ToolCallOff); b.SetToolMode(ToolAttack);
             yield return Wait.Ms(500);
-            Check("second player's flute does not change the dog's stance", Stance(dog) == 2, Stance(dog).ToString());
+            Check("second player's flute does not change the dog's stance or make it stay", Stance(dog) == 2 && Follows(dog), Stance(dog).ToString());
             Check("second player is told they have no dog", SawMessage(b, "wolftaming-nodog"));
             // forged tool mode values are ignored
             foreach (var w in Hold(a, flute)) yield return w;

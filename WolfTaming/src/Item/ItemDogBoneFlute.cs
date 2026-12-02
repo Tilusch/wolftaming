@@ -17,15 +17,17 @@ namespace WolfTaming
     ///   Right click            - call the dog. This is the unchanged vanilla flute code: same sound, cooldown,
     ///                            range limit, health check and recall task as for an elk.
     ///   Shift + right click    - order the dog to attack the creature you are looking at (Protective/Aggressive).
-    ///   Tool mode key (F)      - choose the stance, call the dog off, or give the attack order from the menu
-    ///                            (Shift makes a rider dismount, the menu does not).
+    ///   Tool mode key (F)      - choose the stance, tell the dog to follow or stay, call it off, or give the
+    ///                            attack order from the menu (Shift makes a rider dismount, the menu does not).
     ///
     /// Every command is validated and carried out on the server.
     /// </summary>
     public class ItemDogBoneFlute : ItemFlute
     {
-        public const int CallOffToolMode = 4;
-        public const int AttackToolMode = 5;
+        public const int FollowToolMode = 4;
+        public const int StayToolMode = 5;
+        public const int CallOffToolMode = 6;
+        public const int AttackToolMode = 7;
         public const float AttackOrderLookRange = 24f;
         private const long CommandCooldownMs = 500;
 
@@ -47,7 +49,9 @@ namespace WolfTaming
                 new SkillItem() { Code = new AssetLocation("wolftaming", "stance-neutral"), Name = Lang.Get("wolftaming:dogstance-neutral") },
                 new SkillItem() { Code = new AssetLocation("wolftaming", "stance-protective"), Name = Lang.Get("wolftaming:dogstance-protective") },
                 new SkillItem() { Code = new AssetLocation("wolftaming", "stance-aggressive"), Name = Lang.Get("wolftaming:dogstance-aggressive") },
-                new SkillItem() { Code = new AssetLocation("wolftaming", "calloff"), Name = Lang.Get("wolftaming:dogcommand-calloff"), Linebreak = true },
+                new SkillItem() { Code = new AssetLocation("wolftaming", "follow"), Name = Lang.Get("wolftaming:dogcommand-follow"), Linebreak = true },
+                new SkillItem() { Code = new AssetLocation("wolftaming", "stay"), Name = Lang.Get("wolftaming:dogcommand-stay") },
+                new SkillItem() { Code = new AssetLocation("wolftaming", "calloff"), Name = Lang.Get("wolftaming:dogcommand-calloff") },
                 new SkillItem() { Code = new AssetLocation("wolftaming", "attack"), Name = Lang.Get("wolftaming:dogcommand-attack") }
             };
 
@@ -55,7 +59,7 @@ namespace WolfTaming
             {
                 // Letter icons for the tool mode menu and the HUD. They are decoration: if drawing one fails,
                 // the menu still works with its hover texts.
-                string[] letters = { "Pa", "Ne", "Pr", "Ag", "X", "At" };
+                string[] letters = { "Pa", "Ne", "Pr", "Ag", "Fo", "St", "X", "At" };
                 try
                 {
                     for (int i = 0; i < toolModes.Length; i++) toolModes[i].WithLetterIcon(capi, letters[i]);
@@ -237,6 +241,15 @@ namespace WolfTaming
 
             EntityBehaviorDogCompanion companion = ResolveCompanion(player);
             if (companion == null) return;
+
+            if (toolMode == FollowToolMode || toolMode == StayToolMode)
+            {
+                bool follow = toolMode == FollowToolMode;
+                string followError = companion.TrySetFollowing(player, follow);
+                if (followError != null) DogCommon.SendError(player, followError);
+                else DogCommon.SendInfo(player, follow ? "following" : "staying");
+                return;
+            }
 
             if (toolMode == CallOffToolMode)
             {

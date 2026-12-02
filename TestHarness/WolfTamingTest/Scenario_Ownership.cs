@@ -190,23 +190,36 @@ namespace WolfTamingTest
             foreach (var w in Equip(f, d4, Collar3, "CollarAP")) yield return w;
             Check("after releasing the far dog F can claim the dog at home", OwnerUid(d4) == f.Uid && Record(f, DogGroup)?.EntityId == d4.EntityId);
 
-            // ---------------------------------------------------------------- death frees the owner, the corpse's gear stays the owner's
+            // ---------------------------------------------------------------- a killed dog is simply dead
             foreach (var w in Equip(b, d2, Helmet, "HelmetAP")) yield return w;
             Check("B's dog wears a helmet", GearCode(d2, "HelmetAP") == Helmet);
-            d2.Die(EnumDespawnReason.Death, new DamageSource { Source = EnumDamageSource.Internal, Type = EnumDamageType.Injury });
+            d2.ReceiveDamage(new DamageSource { Source = EnumDamageSource.Internal, Type = EnumDamageType.Injury }, 9999);
             yield return Wait.Ms(500);
-            Check("a dead dog no longer counts as owned", !d2.Alive && Record(b, DogGroup) == null);
+            Check("lethal damage kills a dog at once: there is no downed state to heal it from",
+                !d2.Alive && d2.GetBehavior<EntityBehaviorMortallyWoundable>() == null && d2.WatchedAttributes.GetInt("healthState") == 0);
+            Check("a dead dog no longer counts as owned", OwnerUid(d2) == null && Record(b, DogGroup) == null);
             foreach (var w in Strip(a, d2, "HelmetAP")) yield return w;
-            Check("a stranger cannot loot the dead dog's gear", GearCode(d2, "HelmetAP") == Helmet && HotbarSlotOf(a, "doghelmet") < 0);
-            foreach (var w in Strip(b, d2, "HelmetAP")) yield return w;
-            Check("the former owner can take the gear off the dead dog", GearSlot(d2, "HelmetAP").Empty && HotbarSlotOf(b, "doghelmet") >= 0);
+            Check("as with an elk, the body's gear is not reserved for anyone", GearSlot(d2, "HelmetAP").Empty && HotbarSlotOf(a, "doghelmet") >= 0);
             foreach (var w in Equip(b, corgi, Collar3, "CollarAP")) yield return w;
             Check("after their dog died, B can claim a new one (the corgi)", OwnerUid(corgi) == b.Uid && Record(b, DogGroup)?.EntityId == corgi.EntityId);
 
-            // ---------------------------------------------------------------- the release command for a dog that is lost
+            // ---------------------------------------------------------------- there is no release command any more
             winner.Chat("/wolftaming release");
-            yield return Wait.For("'/wolftaming release' gives the dog up", () => Record(winner, DogGroup) == null && OwnerUid(d3) == null, 3000);
-            Check("the released dog still wears its collar as a stray", GearSlot(d3, "CollarAP") != null && !GearSlot(d3, "CollarAP").Empty && OwnerUid(d3) == null);
+            yield return Wait.Ms(600);
+            Check("the chat command '/wolftaming release' no longer exists", Record(winner, DogGroup)?.EntityId == d3.EntityId && OwnerUid(d3) == winner.Uid);
+
+            // Test staging: a dog that wears a collar but has no owner, which is how a collared dog from a
+            // 5.0.1 world loads. Produced here by removing the vanilla ownership record directly.
+            Ownership.RemoveOwnership(d3);
+            yield return Wait.Ms(300);
+            Check("staged: a collared dog without an owner", GearSlot(d3, "CollarAP") != null && !GearSlot(d3, "CollarAP").Empty && OwnerUid(d3) == null && Record(winner, DogGroup) == null);
+
+            // ---------------------------------------------------------------- Stay is remembered (checked again after the restart)
+            ClearHotbar(a);
+            int stayFlute = Give(a, DogFlute);
+            foreach (var w in Hold(a, stayFlute)) yield return w;
+            a.SetToolMode(ToolStay);
+            yield return Wait.For("owner tells the dog to stay with the flute's menu", () => !Follows(d1), 3000);
             ClearHotbar(a);
 
             Note("ownersAtEnd", new { d1 = OwnerUid(d1), d3 = OwnerUid(d3), d4 = OwnerUid(d4), d5 = OwnerUid(d5), corgi = OwnerUid(corgi), elk = OwnerUid(elk) });
@@ -230,6 +243,7 @@ namespace WolfTamingTest
             Check("restart: A still owns the first dog (entity attribute and registry)", OwnerUid(d1) == a.Uid && Record(a, DogGroup)?.EntityId == d1.EntityId);
             Check("restart: the dog still wears its collar and armor", GearCode(d1, "CollarAP") == Collar2 && GearCode(d1, "ArmorAP") == Armor, GearCode(d1, "CollarAP") + " / " + GearCode(d1, "ArmorAP"));
             Check("restart: the stance is still Protective", Stance(d1) == 2, Stance(d1).ToString());
+            Check("restart: the dog is still told to stay", !Follows(d1));
             Check("restart: A still owns the elk too", OwnerUid(elk) == a.Uid && Record(a, ElkGroup)?.EntityId == elk.EntityId);
             Check("restart: F still owns their dog, B the corgi", OwnerUid(d4) == f.Uid && Record(f, DogGroup)?.EntityId == d4.EntityId && OwnerUid(corgi) == b.Uid && Record(b, DogGroup)?.EntityId == corgi.EntityId);
             Check("restart: the dog released by command is still a stray wearing a collar", OwnerUid(d3) == null && GearSlot(d3, "CollarAP") != null && !GearSlot(d3, "CollarAP").Empty);

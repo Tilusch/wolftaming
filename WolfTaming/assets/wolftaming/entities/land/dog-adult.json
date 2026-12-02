@@ -45,7 +45,6 @@
     "eyeHeight": 0.9,
     "drops": [],
     "attributes": {
-        "minGenerationToAllowHealing": 0,
         "IsShepherdByType": {
             "@(dog-corgi-.*)|(dog-shepherd-.*)": true,
             "*": false
@@ -134,10 +133,6 @@
             }
         },
         "behaviors": [
-            {
-                "code": "dognametag",
-                "showtagonlywhentargeted": true
-            },
             {
                 "code": "mouthinventory",
                 "acceptStacks": [
@@ -256,11 +251,6 @@
                 "code": "dogcompanion"
             },
             {
-                "code": "mortallywoundable",
-                "healingRequiredForRescue": 1,
-                "whenBelowHealth": 6
-            },
-            {
                 "code": "health",
                 "currenthealthByType": {
                     "dog-wolf-*": 25,
@@ -353,10 +343,6 @@
     },
     "server": {
         "behaviors": [
-            {
-                "code": "dognametag",
-                "showtagonlywhentargeted": true
-            },
             {
                 "code": "mouthinventory",
                 "acceptStacks": [
@@ -562,11 +548,6 @@
                     "hyena-*",
                     "squirrel-*"
                 ]
-            },
-            {
-                "code": "mortallywoundable",
-                "healingRequiredForRescue": 1,
-                "whenBelowHealth": 6
             },
             {
                 "code": "health",
