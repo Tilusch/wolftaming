@@ -18,7 +18,7 @@ Give yourself items with `/giveitem <code>`.
    knife to stay. Knife + bone alone must still give the vanilla Bone flute.
 
 ## 2. Raising
-1. Fence in a few blocks and `/entity spawn wolf-eurasian-baby-male 1` inside. In survival mode, expect the
+1. Fence in a few blocks under the open sky and `/entity spawn wolf-eurasian-baby-male 1` inside. In survival mode, expect the
    pup to run from you while you are within about 8 blocks.
 2. Hold raw meat, look at the pup and right click. Expect nothing: no "Feed" hint, the meat stays in your hand.
 3. Drop a few pieces of raw meat into the pen (Q) and walk more than 8 blocks away. Expect the pup to walk

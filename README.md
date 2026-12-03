@@ -9,6 +9,7 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 - A wolf pup is raised the way an elk fawn is: it is not fed by hand, it eats what lies on the ground. Find a wild wolf pup. Pups run from people who come closer than about 8 blocks, so fence it in or catch it in a basket trap first.
 - Drop meat, fish fillets or eggs into its pen and walk at least 10 blocks away. The pup walks over and eats one piece. It rests one to four in-game hours after each meal, and it sleeps through most of the day (10 to 18 o'clock).
 - Items on the ground vanish after 10 minutes, so drop a piece or two at a time and not a whole stack. Troughs do not take meat. Nothing shows how many portions a pup has eaten; that is the same for a fawn.
+- Keep the pen lit or open to the sky. A wild pup left in the dark with nobody within 8 blocks disappears after about five minutes. This is a vanilla rule for wild young animals; the pup's info text then says "Deprived of light, might die soon".
 - After 12 portions it grows up within moments into an adult wolfdog that does not belong to anyone yet. It needs about 2 x 2 blocks of free space to do so.
 - A pup that is not fed enough grows into an ordinary wild wolf 14 days after its birth. A pup released from a basket trap gets more time (the vanilla rule for hand-raised animals).
 - Pups bought from traders grow into adults of their own breed after 14 days, fed or not.

@@ -64,6 +64,44 @@ namespace WolfTamingTest
 
         long FluteStamp(Bot b, int slot) => Hotbar(b, slot).Itemstack?.Attributes.GetLong("lastPlayerMs", -1) ?? -1;
 
+        /// <summary>What one flute call did to one animal: how long it took, and whether vanilla moved the animal to its owner.</summary>
+        class RecallRun
+        {
+            public double Seconds, BiggestStep;
+            public bool Started, Stuck, StuckBeforeJump;
+            public bool Teleported => BiggestStep > 5;
+        }
+
+        /// <summary>
+        /// Watches one animal in every tick. Vanilla sets the recall task's 'stuck' flag and may teleport and end the
+        /// task within one tick, and the flag keeps its value until the task starts again, so it is read once the
+        /// recall has started and before the jump test.
+        /// </summary>
+        long WatchRecall(Entity e, RecallRun run)
+        {
+            Vec3d last = e.Pos.XYZ;
+            return sapi.Event.RegisterGameTickListener(dt =>
+            {
+                run.Started |= Recalling(e);
+                if (run.Started) run.Stuck |= (bool)Field(RecallTask(e), "stuck");
+                double step = e.Pos.XYZ.DistanceTo(last);
+                if (step > 5 && run.BiggestStep <= 5) run.StuckBeforeJump = run.Stuck;
+                run.BiggestStep = Math.Max(run.BiggestStep, step);
+                last = e.Pos.XYZ;
+            }, 30);
+        }
+
+        IEnumerable<Wait> TimedRecall(Bot a, Entity animal, int fluteSlot, RecallRun run)
+        {
+            foreach (var w in Hold(a, fluteSlot)) yield return w;
+            long watch = WatchRecall(animal, run);
+            long t0 = sapi.World.ElapsedMilliseconds;
+            foreach (var w in UseHeldItem(a)) yield return w;
+            yield return Wait.Until_(() => animal.Pos.DistanceTo(a.Entity.Pos) < 6, 120000);
+            run.Seconds = (sapi.World.ElapsedMilliseconds - t0) / 1000.0;
+            sapi.Event.UnregisterGameTickListener(watch);
+        }
+
         IEnumerator<Wait> Scenario_recall()
         {
             var a = Join("WttA"); var b = Join("WttB");
@@ -112,16 +150,20 @@ namespace WolfTamingTest
             yield return Wait.Ms(3000);
             Check("before any flute is played both animals are 60 blocks away and not being recalled", dog.Pos.DistanceTo(a.Entity.Pos) > 50 && elk.Pos.DistanceTo(a.Entity.Pos) > 50 && !Recalling(dog) && !Recalling(elk), dog.Pos.DistanceTo(a.Entity.Pos).ToString("0.0"));
 
+            var elkRun = new RecallRun(); var dogRun = new RecallRun();
             foreach (var w in Hold(a, elkFlute)) yield return w;
+            long watch = WatchRecall(elk, elkRun);
             long t0 = sapi.World.ElapsedMilliseconds;
             foreach (var w in UseHeldItem(a)) yield return w;
             yield return Wait.For("bone flute starts the elk's recall", () => Recalling(elk), 3000);
             yield return Wait.Ms(3000);
             Check("bone flute does not call the dog", !Recalling(dog) && dog.Pos.DistanceTo(dogPen) < 20, "dog moved " + dog.Pos.DistanceTo(dogPen).ToString("0.0"));
             yield return Wait.For("elk reaches its owner over a clear path", () => elk.Pos.DistanceTo(a.Entity.Pos) < 6, 120000);
-            double elkClearSeconds = (sapi.World.ElapsedMilliseconds - t0) / 1000.0;
+            elkRun.Seconds = (sapi.World.ElapsedMilliseconds - t0) / 1000.0;
+            sapi.Event.UnregisterGameTickListener(watch);
 
             foreach (var w in Hold(a, dogFlute)) yield return w;
+            watch = WatchRecall(dog, dogRun);
             t0 = sapi.World.ElapsedMilliseconds;
             foreach (var w in UseHeldItem(a)) yield return w;
             yield return Wait.For("dog bone flute starts the dog's recall", () => Recalling(dog), 3000);
@@ -130,9 +172,31 @@ namespace WolfTamingTest
             foreach (var w in UseHeldItem(a)) yield return w;
             Check("dog flute has the vanilla 4 second cooldown", FluteStamp(a, dogFlute) == stamp && stamp > 0, stamp.ToString());
             yield return Wait.For("dog reaches its owner over a clear path", () => dog.Pos.DistanceTo(a.Entity.Pos) < 6, 120000);
-            double dogClearSeconds = (sapi.World.ElapsedMilliseconds - t0) / 1000.0;
-            Note("clearPath60Blocks", new { elkSeconds = elkClearSeconds, dogSeconds = dogClearSeconds });
-            Check("dog and elk take a similar time over the same clear path", dogClearSeconds < elkClearSeconds * 1.6 + 5 && elkClearSeconds < dogClearSeconds * 1.6 + 5, elkClearSeconds.ToString("0.0") + " s vs " + dogClearSeconds.ToString("0.0") + " s");
+            dogRun.Seconds = (sapi.World.ElapsedMilliseconds - t0) / 1000.0;
+            sapi.Event.UnregisterGameTickListener(watch);
+
+            // Vanilla moves a called animal to its owner once its path reports 'stuck', and that also happens now and
+            // then on open ground. Such a round says nothing about the walking pace, so the timing is taken again
+            // (at most twice) until both animals walked the whole way.
+            var rounds = new List<object>();
+            bool movedOnlyWhenStuck = true;
+            for (int round = 1; ; round++)
+            {
+                rounds.Add(new { round, elkSeconds = elkRun.Seconds, elkTeleported = elkRun.Teleported, elkPathReportedStuck = elkRun.Stuck, dogSeconds = dogRun.Seconds, dogTeleported = dogRun.Teleported, dogPathReportedStuck = dogRun.Stuck });
+                movedOnlyWhenStuck &= (!elkRun.Teleported || elkRun.StuckBeforeJump) && (!dogRun.Teleported || dogRun.StuckBeforeJump);
+                if ((!elkRun.Teleported && !dogRun.Teleported) || round == 3) break;
+                ResetRecall(elk, elkPen); ResetRecall(dog, dogPen);
+                yield return Wait.Ms(5000);
+                elkRun = new RecallRun(); dogRun = new RecallRun();
+                foreach (var w in TimedRecall(a, elk, elkFlute, elkRun)) yield return w;
+                foreach (var w in TimedRecall(a, dog, dogFlute, dogRun)) yield return w;
+            }
+            double elkClearSeconds = elkRun.Seconds, dogClearSeconds = dogRun.Seconds;
+            Note("clearPath60Blocks", new { elkSeconds = elkClearSeconds, dogSeconds = dogClearSeconds, bothWalked = !elkRun.Teleported && !dogRun.Teleported, rounds });
+            Check("clear path: an animal is only moved to its owner after its path reported 'stuck' (the vanilla condition), elk and dog alike", movedOnlyWhenStuck);
+            Check("dog and elk take a similar time when both walk the same clear path",
+                !elkRun.Teleported && !dogRun.Teleported && dogClearSeconds < elkClearSeconds * 1.6 + 5 && elkClearSeconds < dogClearSeconds * 1.6 + 5,
+                elkClearSeconds.ToString("0.0") + " s vs " + dogClearSeconds.ToString("0.0") + " s, timing round " + rounds.Count);
 
             // second round, the other way around: the dog flute must not call the elk
             ResetRecall(elk, elkPen); ResetRecall(dog, dogPen);
@@ -174,13 +238,15 @@ namespace WolfTamingTest
                 foreach (var kv in animals)
                 {
                     Entity e = kv.Value; string k = kv.Key;
+                    // Vanilla sets the flag and may teleport and end the task within one tick, and the flag keeps its value
+                    // until the task starts again. So it is read in every tick once the recall has started, before the jump test.
+                    started[k] |= Recalling(e);
+                    if (started[k]) stuckSeen[k] |= (bool)Field(RecallTask(e), "stuck");
                     double step = e.Pos.XYZ.DistanceTo(lastPos[k]);
                     if (step > 5 && jumps[k] <= 5) stuckBeforeJump[k] = stuckSeen[k];
                     jumps[k] = Math.Max(jumps[k], step);
                     lastPos[k] = e.Pos.XYZ;
                     minDist[k] = Math.Min(minDist[k], e.Pos.DistanceTo(a.Entity.Pos));
-                    started[k] |= Recalling(e);
-                    if (Recalling(e)) stuckSeen[k] |= (bool)Field(RecallTask(e), "stuck");
                 }
             }, 30);
             foreach (var w in Hold(a, elkFlute)) yield return w;

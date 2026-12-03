@@ -138,22 +138,6 @@
                 "acceptStacks": [
                     {
                         "type": "item",
-                        "code": "bone"
-                    },
-                    {
-                        "type": "item",
-                        "code": "bushmeat-raw"
-                    },
-                    {
-                        "type": "item",
-                        "code": "redmeat-raw"
-                    },
-                    {
-                        "type": "item",
-                        "code": "poultry-raw"
-                    },
-                    {
-                        "type": "item",
                         "code": "wolftaming:dogtoy"
                     }
                 ]
@@ -321,22 +305,6 @@
             {
                 "code": "mouthinventory",
                 "acceptStacks": [
-                    {
-                        "type": "item",
-                        "code": "bone"
-                    },
-                    {
-                        "type": "item",
-                        "code": "bushmeat-raw"
-                    },
-                    {
-                        "type": "item",
-                        "code": "redmeat-raw"
-                    },
-                    {
-                        "type": "item",
-                        "code": "poultry-raw"
-                    },
                     {
                         "type": "item",
                         "code": "wolftaming:dogtoy"
@@ -742,15 +710,6 @@
                         "animationSpeed": 0.75,
                         "priority": 2.3,
                         "priorityForCancel": 2.4,
-                        "eatItemCategories": [
-                            "Protein"
-                        ],
-                        "eatItemCodes": [
-                            "bone",
-                            "bushmeat-raw",
-                            "redmeat-raw",
-                            "poultry-raw"
-                        ],
                         "useTime": 1.5,
                         "mincooldownHours": 0.1,
                         "maxcooldownHours": 0.2
