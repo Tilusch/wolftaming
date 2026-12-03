@@ -30,7 +30,7 @@ non-zero if any check failed or the server logged an error. Reports are written 
 |---|---|
 | `raise` | Hand-feeding a wild pup, the fed pup becoming an unclaimed wolfdog, under-fed and unfed pups becoming wild wolves, dog pups of every breed maturing into their breed |
 | `breed` | Hand-fed adults having a pup that matures into the same breed |
-| `ownership`, `ownership2` | Scarf vs collar, one dog per player, refused second claim (also with the first dog unloaded), collar swap, elk + dog, simultaneous claims, release, a killed dog being simply dead, restart |
+| `ownership`, `ownership2` | Scarf vs collar, the newest collar replacing the earlier dog exactly as a second medallion replaces the earlier elk (also with the first animal unloaded), collar swap, elk + dog, simultaneous claims, release, a killed dog being simply dead, restart |
 | `gear`, `gear2` | Armor and helmet damage reduction, a poultice healing an elk but not a dog, corgi layout, the 8 slot backpack, non-owner lock-out, restart |
 | `follow` | Ordinary following without teleports, Stay and Follow, the flute reaching only the caller's own collared dog, ending with the collar |
 | `recall` | Dog Bone Flute vs vanilla bone flute and elk: settings, clear path, obstacle, distance limits, unloaded animals, lethal damage |

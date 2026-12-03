@@ -13,7 +13,7 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 
 ## Making a dog yours
 - Hold a dog collar and Ctrl + right click the neck of an adult dog that nobody owns. The dog is now yours.
-- You can own one dog at a time (and an elk next to it). While you own a dog, a second collar is refused and stays in your hand, even if your first dog is far away.
+- You own one dog at a time (and an elk next to it). As with an elk and its medallion, the newest collar counts: if you collar another dog, that one becomes yours and your earlier dog no longer belongs to anyone. It keeps its collar and gear, and anyone can take them.
 - Taking the collar off (Ctrl + right click on the collar with an empty hand) releases the dog.
 - To change collars without releasing the dog, Ctrl + right click the worn collar with the new one in hand.
 - Scarves use the same slot, but a scarf alone never makes a dog yours.
@@ -57,7 +57,6 @@ All commands use the Dog Bone Flute in your hand.
 - Feed adult dogs the same way as pups. Well-fed females have pups when a male of the same breed is close by.
 - Throw a dog toy and your dog fetches it.
 - Dogs tamed with older versions of this mod (which used PetAI) are not carried over. Take such a dog's collar off and put it back on to claim it.
-- You are free to collar another dog once your dog has died or you took its collar off. If a collared dog is removed from the world in another way while it is not loaded (for example a server admin regenerating the chunks it stands in), the game still counts it as yours and there is no command to clear that.
 - Gone together with PetAI: dog names, the Sit / Lie / Speak commands, obedience, pet cushions and the taming progress messages.
 
 ## Building

@@ -29,7 +29,8 @@ Give yourself items with `/giveitem <code>`.
 1. Hold a dog collar, Ctrl + right click the wolfdog's neck. Expect the collar on the dog, the chat line
    "This dog is now yours. It starts out neutral.", info text "Owned by <you>" and "Stance: Neutral",
    and a marker for the dog on the world map.
-2. Try a second collar on another adult dog. Expect a red error line and the collar still in your hand.
+2. Put a second collar on another adult dog. Expect that dog to become yours (as a second medallion does with an
+   elk), and the first dog to keep its collar but show no owner any more.
 3. Put on armor, helmet and backpack (Ctrl + right click on body, head, back). Expect each to be drawn
    on the dog. Right click the backpack: expect a dialog with 8 slots.
 4. With a second player: they must get "This is not your dog." for every gear slot and for the backpack.

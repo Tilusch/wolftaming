@@ -15,7 +15,8 @@ namespace WolfTaming
     /// "attachable" behavior, so items attach, render, open as bags and save exactly as they do on an elk.
     /// On top of that it enforces the collar rules:
     ///   - a real collar in the collar slot is what makes a dog owned, and nothing else does;
-    ///   - a player can own one collared dog at a time;
+    ///   - ownership itself is the vanilla one, as with an elk and its medallion: the newest collar wins,
+    ///     and a dog the player owned before loses its owner but keeps its collar and gear;
     ///   - only the owner may equip, strip or open the bag of an owned dog;
     ///   - armor and helmets reduce the damage the dog takes.
     /// All decisions are made on the server. The client runs the same checks only to avoid a visible misprediction.
@@ -33,15 +34,6 @@ namespace WolfTaming
         {
             slotConfigs = attributes["wearableSlots"].AsObject<WearableSlotConfig[]>() ?? Array.Empty<WearableSlotConfig>();
             base.Initialize(properties, attributes);
-        }
-
-        public override void AfterInitialized(bool onFirstSpawn)
-        {
-            base.AfterInitialized(onFirstSpawn);
-            if (entity.World.Side != EnumAppSide.Server || !entity.Alive) return;
-
-            // An owned dog always wears a collar. Repair the one state that breaks this rule.
-            if (DogCommon.GetOwnerUid(entity) != null && !WearsCollar) Release(null);
         }
 
         #region Collar and ownership
@@ -91,66 +83,37 @@ namespace WolfTaming
 
         /// <summary>
         /// Checks whether the player may claim this dog right now. Returns null if so, otherwise an error code.
-        /// A player who already owns a collared dog is refused, also when that dog is far away and not loaded.
+        /// Whether the player already owns another dog plays no role, exactly as with an elk.
         /// </summary>
         public string GetClaimError(EntityPlayer player)
         {
             if (!entity.Alive) return "claim-dead";
-
-            string group = OwnershipGroupCode;
-            if (group == null) return "claim-notclaimable";
+            if (OwnershipGroupCode == null) return "claim-notclaimable";
 
             string ownerUid = DogCommon.GetOwnerUid(entity);
-            if (ownerUid != null) return ownerUid == player.PlayerUID ? null : "notyourdog";
-
-            ModSystemEntityOwnership ownership = Ownership;
-            EntityOwnership existing = null;
-
-            if (entity.Api.Side == EnumAppSide.Server)
-            {
-                if (ownership.OwnerShipsByPlayerUid == null) return "claim-notclaimable";
-                if (ownership.OwnerShipsByPlayerUid.TryGetValue(player.PlayerUID, out var byGroup) && byGroup != null)
-                {
-                    byGroup.TryGetValue(group, out existing);
-                }
-
-                if (existing != null && existing.EntityId != entity.EntityId && IsStaleRecord(existing, player.PlayerUID))
-                {
-                    byGroup.Remove(group);
-                    ResendOwnerships(player.Player as IServerPlayer, byGroup);
-                    existing = null;
-                }
-            }
-            else
-            {
-                ownership.SelfOwnerShips?.TryGetValue(group, out existing);
-            }
-
-            if (existing != null && existing.EntityId != entity.EntityId) return "claim-alreadyowndog";
-            return null;
-        }
-
-        /// <summary>
-        /// A record is only treated as stale when its dog is loaded and visibly no longer this player's dog.
-        /// A dog that is merely far away keeps its owner.
-        /// </summary>
-        private bool IsStaleRecord(EntityOwnership record, string playerUid)
-        {
-            Entity other = entity.World.GetEntityById(record.EntityId);
-            if (other == null) return false;
-            return !other.Alive || DogCommon.GetOwnerUid(other) != playerUid;
-        }
-
-        private void ResendOwnerships(IServerPlayer player, System.Collections.Generic.Dictionary<string, EntityOwnership> byGroup)
-        {
-            if (player == null || entity.Api is not ICoreServerAPI sapi) return;
-            sapi.Network.GetChannel("entityownership")?.SendPacket(new EntityOwnershipPacket() { OwnerShipByGroup = byGroup }, player);
+            return ownerUid == null || ownerUid == player.PlayerUID ? null : "notyourdog";
         }
 
         private void Claim(EntityPlayer player)
         {
+            // The vanilla ownership system keeps one animal per player and group and lets the newest claim
+            // replace the older one. The dog owned before only has to drop what it was doing for its
+            // former owner (stance, attack order, a call that is under way).
+            Entity previous = null;
+            if (Ownership.OwnerShipsByPlayerUid != null
+                && Ownership.OwnerShipsByPlayerUid.TryGetValue(player.PlayerUID, out var byGroup) && byGroup != null
+                && byGroup.TryGetValue(OwnershipGroupCode, out EntityOwnership record) && record != null)
+            {
+                previous = entity.World.GetEntityById(record.EntityId);
+            }
+
             Ownership.ClaimOwnership(entity, player);
             if (DogCommon.GetOwnerUid(entity) != player.PlayerUID) return;
+
+            if (previous != null && previous.EntityId != entity.EntityId && DogCommon.GetOwnerUid(previous) == null)
+            {
+                previous.GetBehavior<EntityBehaviorDogCompanion>()?.OnReleased();
+            }
 
             entity.GetBehavior<EntityBehaviorDogCompanion>()?.OnClaimed();
             CloseForeignBagSessions();
@@ -265,8 +228,8 @@ namespace WolfTaming
 
                         if (collarSlot)
                         {
-                            // 2. Claiming comes first: a collar may go onto a dog nobody owns, but only if
-                            //    this player has no other dog. Checked before the item leaves the hand.
+                            // 2. Claiming comes first: a collar only goes onto a living dog that nobody
+                            //    else owns. Checked before the item leaves the hand.
                             if (IsClaimCollar(itemslot.Itemstack) && !owned)
                             {
                                 string claimError = GetClaimError(player);
@@ -377,22 +340,5 @@ namespace WolfTaming
         }
 
         #endregion
-
-        public override void OnEntityDespawn(EntityDespawnData despawn)
-        {
-            // A dog that is removed from the world for good (not merely unloaded) must not keep its owner
-            // locked out of claiming another one. Death is already handled by the vanilla ownership system.
-            if (entity.World.Side == EnumAppSide.Server && despawn != null
-                && despawn.Reason != EnumDespawnReason.Unload
-                && despawn.Reason != EnumDespawnReason.Disconnect
-                && despawn.Reason != EnumDespawnReason.OutOfRange
-                && despawn.Reason != EnumDespawnReason.Death
-                && DogCommon.GetOwnerUid(entity) != null)
-            {
-                Ownership.RemoveOwnership(entity);
-            }
-
-            base.OnEntityDespawn(despawn);
-        }
     }
 }
