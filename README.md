@@ -6,8 +6,8 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 ![Thumbnail](Thumbnail.png)
 
 ## Raising a wolfdog
-- Find a wild wolf pup and feed it. Pups run from people, so fence it in or catch it in a basket trap first. Right click the pup with a bone or with raw bushmeat, redmeat or poultry to put the food into its mouth. It needs about one in-game hour between meals. It also eats raw meat lying on the ground near it.
-- Look at the pup to see how many portions it has eaten. After 12 portions it grows up within moments into an adult wolfdog that does not belong to anyone yet. It needs about 2 x 2 blocks of free space to do so.
+- A wolf pup is raised the way an elk fawn is. Find a wild wolf pup. Pups run from people, so fence it in or catch it in a basket trap first. Drop meat, fish or eggs on the ground near it and step back: the pup walks over and eats one piece at a time, with one to four in-game hours between meals.
+- After 12 portions it grows up within moments into an adult wolfdog that does not belong to anyone yet. It needs about 2 x 2 blocks of free space to do so. Nothing shows how many portions a pup has eaten; that is the same for a fawn.
 - A pup that is not fed enough grows into an ordinary wild wolf 14 days after its birth. A pup released from a basket trap gets more time (the vanilla rule for hand-raised animals).
 - Pups bought from traders or born to your dogs grow into adults of their own breed after 14 days, fed or not.
 

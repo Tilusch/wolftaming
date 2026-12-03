@@ -19,7 +19,6 @@ namespace WolfTaming
 
             api.RegisterEntityBehaviorClass("doggear", typeof(EntityBehaviorDogGear));
             api.RegisterEntityBehaviorClass("dogcompanion", typeof(EntityBehaviorDogCompanion));
-            api.RegisterEntityBehaviorClass("doghandfeed", typeof(EntityBehaviorHandFeed));
 
             AiTaskRegistry.Register<AiTaskPlayFetch>("playfetch");
             AiTaskRegistry.Register<AiTaskStayCloseToShepherd>("stayclosetoshepherd");

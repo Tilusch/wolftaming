@@ -183,9 +183,6 @@
                 }
             },
             {
-                "code": "doghandfeed"
-            },
-            {
                 "code": "selectionboxes",
                 "selectionBoxesByType": {
                     "dog-corgi-*": [
@@ -456,9 +453,6 @@
                         "accumType": "noaccum"
                     }
                 ]
-            },
-            {
-                "code": "doghandfeed"
             },
             {
                 "code": "selectionboxes",
