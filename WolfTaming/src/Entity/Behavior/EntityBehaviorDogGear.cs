@@ -309,7 +309,40 @@ namespace WolfTaming
         public override void OnReceivedClientPacket(IServerPlayer player, int packetid, byte[] data, ref EnumHandling handled)
         {
             if (!MayAccess(player?.Entity)) return;
+
+            // The backpack is gear slot 0, so clicks in its dialog arrive with the same packet ids as clicks in the
+            // carcass dialog of the same dog (an elk's bags sit in later slots, which gives their packets an id
+            // offset). While a player has both dialogs open, the packet itself says which inventory it is meant
+            // for: what does not name the backpack is left to the carcass, which is why "harvestable" is listed
+            // after this behavior in dog-adult.json.
+            if (packetid < FirstNonInventoryPacketId
+                && entity.GetBehavior<EntityBehaviorHarvestable>()?.Inventory?.HasOpened(player) == true
+                && !NamesInventory(data, "mountedbaginv-0-" + entity.EntityId)) return;
+
             base.OnReceivedClientPacket(player, packetid, data, ref handled);
+        }
+
+        // Entity packets below this id are inventory packets (click, move, flip) of a dialog without id offset.
+        private const int FirstNonInventoryPacketId = 1000;
+
+        /// <summary>
+        /// True if the serialized inventory packet names the given inventory. Inventory ids are sent as plain
+        /// UTF-8 text preceded by their length.
+        /// </summary>
+        private static bool NamesInventory(byte[] data, string inventoryId)
+        {
+            if (data == null) return false;
+            byte[] id = System.Text.Encoding.UTF8.GetBytes(inventoryId);
+
+            for (int start = 1; start + id.Length <= data.Length; start++)
+            {
+                if (data[start - 1] != id.Length) continue;
+                int matched = 0;
+                while (matched < id.Length && data[start + matched] == id[matched]) matched++;
+                if (matched == id.Length) return true;
+            }
+
+            return false;
         }
 
         public override WorldInteraction[] GetInteractionHelp(IClientWorldAccessor world, EntitySelection es, IClientPlayer player, ref EnumHandling handled)

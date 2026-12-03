@@ -38,6 +38,13 @@ Give yourself items with `/giveitem <code>`.
 3. Put on armor, helmet and backpack (Ctrl + right click on body, head, back). Expect each to be drawn
    on the dog. Right click the backpack: expect a dialog with 8 slots.
 4. With a second player: they must get "This is not your dog." for every gear slot and for the backpack.
+5. Point at the dog's neck, back, body and head. Expect the info text to name the spot ("Collar spot",
+   "Backpack spot", "Armor spot", "Helmet spot") and never a line starting with `creature-wolftaming:`.
+6. Put a few items into the backpack, kill the dog (`/entity cmd l[] kill` while looking at it, or by hand) and
+   cut the body up with a knife. Right click the body: expect the carcass window. Right click the backpack: expect
+   the backpack window, with the carcass window still open. Click items in both windows: each click must act in
+   the window you clicked, and nothing may disconnect you. Empty the backpack, then Ctrl + right click it with an
+   empty hand: expect it in your hand.
 
 ## 4. Flute
 1. Hold the Dog bone flute. Expect hints for right click (call), Shift + right click (attack target) and

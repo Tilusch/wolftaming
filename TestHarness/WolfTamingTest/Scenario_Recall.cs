@@ -319,9 +319,15 @@ namespace WolfTamingTest
             foreach (var w in HoldEmpty(a)) yield return w;
             foreach (var w in CtrlClick(a, dog, "CollarAP")) yield return w;
             Check("taking the collar off stops the recall at once", wasRecalling && OwnerUid(dog) == null && !Recalling(dog) && Record(a, DogGroup) == null);
+            // A dog without owner may wander, so what is checked is the call itself: it never runs again, and the
+            // dog is not moved to the player (no teleport allowance left, no jump).
             Vec3d whereReleased = dog.Pos.XYZ;
+            var afterRelease = new RecallRun();
+            long releaseWatch = WatchRecall(dog, afterRelease);
             yield return Wait.Ms(5000);
-            Check("the released dog does not keep coming to its former owner", !Recalling(dog) && dog.Pos.XYZ.DistanceTo(whereReleased) < 4 && RecallTask(dog).allowTeleportCount == 0, "moved " + dog.Pos.XYZ.DistanceTo(whereReleased).ToString("0.0"));
+            sapi.Event.UnregisterGameTickListener(releaseWatch);
+            Check("the released dog does not keep coming to its former owner", !afterRelease.Started && !afterRelease.Teleported && RecallTask(dog).allowTeleportCount == 0,
+                "recall ran again: " + afterRelease.Started + ", biggest step " + afterRelease.BiggestStep.ToString("0.00") + ", moved " + dog.Pos.XYZ.DistanceTo(whereReleased).ToString("0.0"));
             foreach (var w in Equip(a, dog, Collar1, "CollarAP")) yield return w;
             Check("the owner claims the dog again for the remaining checks", OwnerUid(dog) == a.Uid);
             ClearHotbar(a);

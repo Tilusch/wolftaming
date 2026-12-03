@@ -33,7 +33,7 @@ non-zero if any check failed or the server logged an error. Reports are written 
 |---|---|
 | `raise` | A wild pup and an elk fawn raised side by side from food dropped on the ground (nothing is taken from the hand), the fed pup becoming an unclaimed wolfdog, under-fed and unfed pups becoming wild wolves, dog pups of every breed maturing into their breed, no dog and no elk having the breeding behavior |
 | `ownership`, `ownership2` | Scarf vs collar, the newest collar replacing the earlier dog exactly as a second medallion replaces the earlier elk (also with the first animal unloaded), collar swap, elk + dog, simultaneous claims, release, a killed dog being simply dead, restart |
-| `gear`, `gear2` | Armor and helmet damage reduction, a poultice healing an elk but not a dog, corgi layout, the 8 slot backpack, non-owner lock-out, restart |
+| `gear`, `gear2` | Armor and helmet damage reduction, a poultice healing an elk but not a dog, corgi layout, names of the gear spots, the 8 slot backpack, non-owner lock-out, restart, the backpack of a dead and harvested dog used next to its carcass window |
 | `follow` | Ordinary following without teleports, Stay and Follow, the flute reaching only the caller's own collared dog, ending with the collar |
 | `recall` | Dog Bone Flute vs vanilla bone flute and elk: settings, clear path, obstacle, distance limits, unloaded animals, lethal damage |
 | `combat` | All four stances, attack target, call off, Passive mid-bite, recall during a pursuit, two players commanding two dogs, PvP on and off, pups |

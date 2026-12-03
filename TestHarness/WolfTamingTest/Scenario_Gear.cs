@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Config;
 using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
 
@@ -51,6 +52,24 @@ namespace WolfTamingTest
             yield return Wait.Until_(() => b.Player.InventoryManager.GetInventory(BagInvId(dog, slotIndex), out inv) && inv != null && inv.HasOpened(b.Player), 1500);
             bool opened = inv != null && inv.HasOpened(b.Player);
             result(opened ? inv : null);
+        }
+
+        /// <summary>
+        /// A plain left click on a slot of a creature dialog, as GuiDialogCreatureContents sends it: an entity packet whose
+        /// id is 7 plus the dialog's offset (the gear slot index shifted by 11 for a bag, 0 for the carcass dialog).
+        /// </summary>
+        void DialogClick(Bot b, Entity dog, int packetIdOffset, IInventory inv, int slot)
+        {
+            var click = new Packet_Client
+            {
+                Id = Packet_ClientIdEnum.ActivateInventorySlot,
+                ActivateInventorySlot = new Packet_ActivateInventorySlot
+                {
+                    MouseButton = (int)EnumMouseButton.Left, TargetInventoryId = inv.InventoryID, TargetSlot = slot,
+                    TargetLastChanged = ((InventoryBase)inv).LastChanged, Modifiers = 0, Priority = (int)EnumMergePriority.AutoMerge
+                }
+            };
+            b.EntityPacket(dog, 7 + packetIdOffset, Packet_ClientSerializer.SerializeToBytes(click));
         }
 
         void BagMove(Bot b, Entity dog, IInventory from, int fromSlot, IInventory to, int toSlot, int quantity)
@@ -195,6 +214,14 @@ namespace WolfTamingTest
             ClearHotbar(a);
             flute = Give(a, DogFlute);
 
+            // The vanilla selectionboxes behavior names the gear spot under the crosshair in the look-at text with
+            // this key, and shows the raw key when no translation matches.
+            string[] unnamed = sapi.World.EntityTypes
+                .Where(t => t.Code.Domain == "wolftaming" && t.Code.Path.StartsWith("dog-") && !t.Code.Path.EndsWith("-pup"))
+                .SelectMany(t => new[] { "BackPackAP", "ArmorAP", "HelmetAP", "CollarAP" }.Select(ap => "creature-" + t.Code.ToShortString() + "-selectionbox-" + ap))
+                .Where(key => Lang.GetMatching(key) == key).ToArray();
+            Check("every gear spot of every breed has a name for the look-at text", unnamed.Length == 0 && Lang.GetMatching("creature-" + dog.Code.ToShortString() + "-selectionbox-CollarAP") == "Collar spot", string.Join(", ", unnamed.Take(3)));
+
             // ---------------------------------------------------------------- backpack
             foreach (var w in Equip(a, dog, Backpack, "BackPackAP")) yield return w;
             Check("owner attaches the backpack", GearCode(dog, "BackPackAP") == Backpack);
@@ -309,6 +336,61 @@ namespace WolfTamingTest
             yield return Wait.Ms(300);
             foreach (var w in Strip(a, dog, "BackPackAP")) yield return w;
             Check("the emptied backpack comes off", GearSlot(dog, "BackPackAP").Empty && HotbarSlotOf(a, "dogbackpack") >= 0);
+
+            // ---------------------------------------------------------------- a dead, harvested dog that still wears a filled backpack
+            // The backpack is gear slot 0, so the clicks in its dialog carry the same packet ids as the clicks in the
+            // carcass dialog of the same animal (an elk's bags sit in later slots and get an id offset).
+            foreach (var w in Equip(a, dog, Backpack, "BackPackAP")) yield return w;
+            foreach (var w in OpenBag(a, dog, r => bag = r)) yield return w;
+            if (bag == null) { Check("backpack back on for the carcass test", false); yield break; }
+            ClearHotbar(a);
+            int flints = Give(a, "game:flint", 4);
+            BagMove(a, dog, hot, flints, bag, 0, 4);
+            yield return Wait.Until_(() => Code(bag[0]) == "game:flint", 3000);
+            a.InvOpenClose(BagInvId(dog, slotIndex), false);
+            yield return Wait.Until_(() => !bag.HasOpened(a.Player), 3000);
+
+            Hurt(dog, b.Entity, 9999);
+            yield return Wait.Until_(() => !dog.Alive, 3000);
+            var carcass = dog.GetBehavior<EntityBehaviorHarvestable>();
+            carcass.SetHarvested(a.Player);   // test staging: stands in for cutting the body up with a knife
+            IInventory meat = carcass.Inventory;
+            int meatSlot = Enumerable.Range(0, meat.Count).Where(i => !meat[i].Empty).DefaultIfEmpty(-1).First();
+            Check("the dog is dead, harvested, and still wears the filled backpack", !dog.Alive && carcass.IsHarvested && meatSlot >= 0 && DescribeBag(dog) == "0:4xgame:flint", DescribeBag(dog));
+            if (meatSlot < 0) yield break;
+            string meatCode = Code(meat[meatSlot]); int meatCount = meat[meatSlot].StackSize;
+
+            foreach (var w in StandNextTo(a, dog)) yield return w;
+            foreach (var w in Click(a, dog)) yield return w;                       // right click on the body: the carcass dialog
+            foreach (var w in OpenBag(a, dog, r => bag = r)) yield return w;       // right click on the backpack: its dialog as well
+            Check("carcass and backpack of the dead dog are open at the same time", bag != null && ((InventoryBase)meat).HasOpened(a.Player) && bag.HasOpened(a.Player));
+            if (bag == null) yield break;
+            ItemSlot mouse = a.Player.InventoryManager.MouseItemSlot;
+
+            DialogClick(a, dog, slotIndex << 11, bag, 0);
+            yield return Wait.Until_(() => !mouse.Empty, 2000);
+            Check("a click in the backpack dialog takes the item out of the backpack, not out of the carcass",
+                Code(mouse) == "game:flint" && mouse.StackSize == 4 && bag[0].Empty && Code(meat[meatSlot]) == meatCode && meat[meatSlot].StackSize == meatCount,
+                "mouse " + (mouse.Empty ? "empty" : mouse.StackSize + "x" + Code(mouse)) + "; bag " + DescribeBag(dog) + "; carcass slot " + (meat[meatSlot].Empty ? "empty" : meat[meatSlot].StackSize + "x" + Code(meat[meatSlot])));
+            DialogClick(a, dog, slotIndex << 11, bag, 5);
+            yield return Wait.Until_(() => mouse.Empty, 2000);
+            Check("a second click puts it into another backpack slot", mouse.Empty && Code(bag[5]) == "game:flint" && bag[5].StackSize == 4 && DescribeBag(dog) == "5:4xgame:flint", DescribeBag(dog));
+
+            DialogClick(a, dog, 0, meat, meatSlot);
+            yield return Wait.Until_(() => !mouse.Empty, 2000);
+            Check("a click in the carcass dialog takes from the carcass, not from the backpack",
+                Code(mouse) == meatCode && mouse.StackSize == meatCount && meat[meatSlot].Empty && DescribeBag(dog) == "5:4xgame:flint",
+                "mouse " + (mouse.Empty ? "empty" : mouse.StackSize + "x" + Code(mouse)) + "; bag " + DescribeBag(dog));
+            DialogClick(a, dog, 0, meat, meatSlot);
+            yield return Wait.Until_(() => mouse.Empty, 2000);
+
+            BagMove(a, dog, bag, 5, hot, 0, 4);
+            yield return Wait.Until_(() => Code(hot[0]) == "game:flint", 3000);
+            a.InvOpenClose(BagInvId(dog, slotIndex), false);
+            a.InvOpenClose(meat.InventoryID, false);
+            yield return Wait.Ms(300);
+            foreach (var w in Strip(a, dog, "BackPackAP")) yield return w;
+            Check("the backpack of the dead dog can be emptied and taken off", Code(hot[0]) == "game:flint" && hot[0].StackSize == 4 && GearSlot(dog, "BackPackAP").Empty && HotbarSlotOf(a, "dogbackpack") >= 0);
 
             foreach (var w in LeaveAll()) yield return w;
         }
