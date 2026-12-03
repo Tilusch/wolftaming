@@ -16,8 +16,11 @@ bash build.sh
 ```
 
 ```bash
-VINTAGE_STORY=/path/to/vintagestory-server bash TestHarness/run.sh raise breed ownership+ownership2 gear+gear2 follow recall combat
+VINTAGE_STORY=/path/to/vintagestory-server WTT_TIMEOUT=1200 bash TestHarness/run.sh raise ownership+ownership2 gear+gear2 follow recall combat
 ```
+
+`WTT_TIMEOUT` is the time limit per server boot in seconds (default 420). `raise` needs the longer limit: it waits
+while a pup eats 12 meals on its own, and the vanilla eat task looks for food at most every 15 seconds.
 
 Each argument gets a new world. Scenarios joined with `+` run on the same world in separate server boots,
 which is how persistence across a restart is tested. The script prints one line per scenario and exits
@@ -28,8 +31,7 @@ non-zero if any check failed or the server logged an error. Reports are written 
 
 | Scenario | What it covers |
 |---|---|
-| `raise` | Hand-feeding a wild pup, the fed pup becoming an unclaimed wolfdog, under-fed and unfed pups becoming wild wolves, dog pups of every breed maturing into their breed |
-| `breed` | Hand-fed adults having a pup that matures into the same breed |
+| `raise` | A wild pup and an elk fawn raised side by side from food dropped on the ground (nothing is taken from the hand), the fed pup becoming an unclaimed wolfdog, under-fed and unfed pups becoming wild wolves, dog pups of every breed maturing into their breed, no dog and no elk having the breeding behavior |
 | `ownership`, `ownership2` | Scarf vs collar, the newest collar replacing the earlier dog exactly as a second medallion replaces the earlier elk (also with the first animal unloaded), collar swap, elk + dog, simultaneous claims, release, a killed dog being simply dead, restart |
 | `gear`, `gear2` | Armor and helmet damage reduction, a poultice healing an elk but not a dog, corgi layout, the 8 slot backpack, non-owner lock-out, restart |
 | `follow` | Ordinary following without teleports, Stay and Follow, the flute reaching only the caller's own collared dog, ending with the collar |

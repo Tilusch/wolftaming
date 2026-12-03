@@ -18,12 +18,16 @@ Give yourself items with `/giveitem <code>`.
    knife to stay. Knife + bone alone must still give the vanilla Bone flute.
 
 ## 2. Raising
-1. `/entity spawn wolf-eurasian-baby-male 1`. Hold a bone or raw meat, look at the pup. Expect a "Feed"
-   hint and a line "Fed 0 of 12 portions".
-2. Right click. Expect the item to appear in the pup's mouth, the pup to play its eating animation, and
-   the count to go up a few seconds later.
-3. Feed 12 portions (`/time add 2 hours` between meals). Expect the pup to turn into a wolfdog whose
-   info text says "Unclaimed. A collar makes it yours."
+1. Fence in a few blocks and `/entity spawn wolf-eurasian-baby-male 1` inside. In survival mode, expect the
+   pup to run from you while you are within about 8 blocks.
+2. Hold raw meat, look at the pup and right click. Expect nothing: no "Feed" hint, the meat stays in your hand.
+3. Drop a few pieces of raw meat into the pen (Q) and walk more than 8 blocks away. Expect the pup to walk
+   to the meat within a minute or so, to hear it eat, and one piece to disappear. A bone dropped next to
+   the meat must stay. (Between 10 and 18 o'clock and between 1 and 3 o'clock pups mostly sleep.)
+4. The pup rests 1 to 4 in-game hours after each meal (`/time add 5 hours`), and dropped items vanish after
+   10 minutes, so bring fresh meat. After 12 pieces expect the pup to turn into a wolfdog whose info text
+   says "Unclaimed. A collar makes it yours."
+5. Right click an adult dog with raw meat in hand. Expect nothing: dogs are not fed by hand and do not breed.
 
 ## 3. Collar and gear
 1. Hold a dog collar, Ctrl + right click the wolfdog's neck. Expect the collar on the dog, the chat line

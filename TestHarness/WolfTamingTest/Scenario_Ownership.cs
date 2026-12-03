@@ -1,5 +1,6 @@
-// Check 2: one actual collar, one dog per player. Scarves never claim. Claims are refused before the item
-// is consumed, also while the first dog is unloaded. Ownership survives chunk reloads and server restarts.
+// Check 2: a collar makes a dog yours the way a medallion makes an elk yours. One dog per player, the newest
+// collar counts, also while the first dog is unloaded; the earlier dog keeps collar and gear but has no owner.
+// Scarves never claim. Ownership survives chunk reloads and server restarts. Elks run through the same steps.
 using System.Collections.Generic;
 using System.Linq;
 using Vintagestory.API.Common;
@@ -79,12 +80,20 @@ namespace WolfTamingTest
             Check("collar claims the dog for A (ownership registry, dog group)", Record(a, DogGroup)?.EntityId == d1.EntityId);
             Check("a newly claimed dog is Neutral", Stance(d1) == 1, Stance(d1).ToString());
 
-            // ---------------------------------------------------------------- second claim is refused before the collar is consumed
+            // ---------------------------------------------------------------- a second collar works like a second medallion: the newest claim wins
             foreach (var w in Equip(a, d2, Collar2, "CollarAP")) yield return w;
-            Check("second claim refused: the collar is still in A's hand", HotbarSlotOf(a, "dogcollar-spiked-iron") >= 0 && GearSlot(d2, "CollarAP").Empty);
-            Check("second claim refused: second dog stays unclaimed", OwnerUid(d2) == null);
-            Check("second claim refused: first dog is still A's and still wears its collar", OwnerUid(d1) == a.Uid && Record(a, DogGroup)?.EntityId == d1.EntityId && GearCode(d1, "CollarAP") == Collar1);
-            Check("A is told they already own a dog", SawMessage(a, "wolftaming-claim-alreadyowndog"));
+            Check("second collar: it goes on and the second dog is now A's", GearCode(d2, "CollarAP") == Collar2 && OwnerUid(d2) == a.Uid && Record(a, DogGroup)?.EntityId == d2.EntityId,
+                "d2 wears " + GearCode(d2, "CollarAP") + ", owner " + OwnerUid(d2));
+            Check("second collar: the first dog has no owner any more but keeps its collar", OwnerUid(d1) == null && GearCode(d1, "CollarAP") == Collar1, "d1 owner " + OwnerUid(d1) + ", wears " + GearCode(d1, "CollarAP"));
+            Check("second collar: nothing is refused", !SawMessage(a, "[ingameerror]"));
+            foreach (var w in Strip(b, d1, "CollarAP")) yield return w;
+            Check("the collar of the dog that lost its owner can be taken by anyone", GearSlot(d1, "CollarAP").Empty && HotbarSlotOf(b, "dogcollar-basic-copper") >= 0);
+
+            // back to one dog each for the rest of the scenario
+            foreach (var w in Strip(a, d2, "CollarAP")) yield return w;
+            Check("taking the collar off the second dog releases it", OwnerUid(d2) == null && Record(a, DogGroup) == null && HotbarSlotOf(a, "dogcollar-spiked-iron") >= 0);
+            foreach (var w in Equip(a, d1, Collar1, "CollarAP")) yield return w;
+            Check("A collars the first dog again", OwnerUid(d1) == a.Uid && Record(a, DogGroup)?.EntityId == d1.EntityId && GearCode(d1, "CollarAP") == Collar1);
 
             // ---------------------------------------------------------------- a second player owns a dog of their own
             foreach (var w in Equip(b, d2, Collar1, "CollarAP")) yield return w;
@@ -107,10 +116,10 @@ namespace WolfTamingTest
             foreach (var w in Hold(a, flute)) yield return w;
             a.SetToolMode(2);
             yield return Wait.For("owner sets the stance to Protective with the flute's tool mode", () => Stance(d1) == 2, 3000);
-            int claimedMessages = MessageCount(a, "now yours");
+            int claimedMessages = MessageCount(a, "now yours"), releasedMessages = MessageCount(a, "released");
             foreach (var w in Equip(a, d1, Collar2, "CollarAP")) yield return w;
             Check("owner swaps collars: new collar worn, old one back in the inventory", GearCode(d1, "CollarAP") == Collar2 && HotbarSlotOf(a, "dogcollar-basic-copper") >= 0, GearCode(d1, "CollarAP"));
-            Check("collar swap keeps the dog owned without a gap", OwnerUid(d1) == a.Uid && Record(a, DogGroup)?.EntityId == d1.EntityId && MessageCount(a, "now yours") == claimedMessages && !SawMessage(a, "released"));
+            Check("collar swap keeps the dog owned without a gap", OwnerUid(d1) == a.Uid && Record(a, DogGroup)?.EntityId == d1.EntityId && MessageCount(a, "now yours") == claimedMessages && MessageCount(a, "released") == releasedMessages);
             Check("collar swap keeps the stance", Stance(d1) == 2, Stance(d1).ToString());
 
             // ---------------------------------------------------------------- a dog and an elk at the same time
@@ -151,46 +160,72 @@ namespace WolfTamingTest
             loser.EntityInteraction(d5, 1, BoxIndexFor(d5, "CollarAP"));
             yield return Wait.Ms(500);
             loser.Key(EnumEntityAction.CtrlKey, false);
-            Check("one player, two dogs, same tick: only the first claim goes through",
-                OwnerUid(d4) == loser.Uid && OwnerUid(d5) == null && GearSlot(d5, "CollarAP").Empty && Record(loser, DogGroup)?.EntityId == d4.EntityId && HotbarSlotOf(loser, "dogcollar-spiked-iron") >= 0,
+            Check("one player, two dogs, same tick: both collars go on and the later one counts, as with two medallions",
+                OwnerUid(d5) == loser.Uid && OwnerUid(d4) == null && GearCode(d4, "CollarAP") == Collar1 && GearCode(d5, "CollarAP") == Collar2 && Record(loser, DogGroup)?.EntityId == d5.EntityId,
                 "d4=" + OwnerUid(d4) + " d5=" + OwnerUid(d5));
 
             // ---------------------------------------------------------------- removing the collar releases the dog and allows a new claim
+            foreach (var w in Strip(loser, d5, "CollarAP")) yield return w;
+            Check("taking the collar off releases the dog", OwnerUid(d5) == null && Record(loser, DogGroup) == null && GearSlot(d5, "CollarAP").Empty && HotbarSlotOf(loser, "dogcollar-spiked-iron") >= 0);
             foreach (var w in Strip(loser, d4, "CollarAP")) yield return w;
-            Check("taking the collar off releases the dog", OwnerUid(d4) == null && Record(loser, DogGroup) == null && GearSlot(d4, "CollarAP").Empty && HotbarSlotOf(loser, "dogcollar-basic-copper") >= 0);
+            Check("the collar of the other dog, which lost its owner, comes off too", GearSlot(d4, "CollarAP").Empty && OwnerUid(d4) == null);
             foreach (var w in Equip(loser, d5, Collar2, "CollarAP")) yield return w;
-            Check("after the release the same player can claim another dog", OwnerUid(d5) == loser.Uid && Record(loser, DogGroup)?.EntityId == d5.EntityId);
+            Check("after the release the same player can claim a dog again", OwnerUid(d5) == loser.Uid && Record(loser, DogGroup)?.EntityId == d5.EntityId);
 
-            // ---------------------------------------------------------------- the first dog is unloaded: still one dog per player
+            // ---------------------------------------------------------------- the first animal is unloaded: dog and elk side by side
             Vec3d far = new Vec3d(Spawnpoint.X + 480, 3, Spawnpoint.Z);
             foreach (var w in MoveTo(f, far)) yield return w;
             yield return Wait.Until_(() => sapi.WorldManager.GetChunk((int)far.X / 32, 0, (int)far.Z / 32) != null, 15000);
             Entity farDog = Spawn("wolftaming:dog-hunting-female", Ground(far.X + 2, far.Z + 2), "fardog");
-            long farId = farDog.EntityId;
+            Entity farElk = Spawn("game:tameddeer-elk-female-adult", Ground(far.X - 3, far.Z + 2), "farelk");
+            long farId = farDog.EntityId, farElkId = farElk.EntityId;
             foreach (var w in WaitForBoxes(farDog)) yield return w;
+            foreach (var w in WaitForBoxes(farElk)) yield return w;
             foreach (var w in Equip(f, farDog, Collar1, "CollarAP")) yield return w;
-            Check("F claims a dog far from spawn", OwnerUid(farDog) == f.Uid && Record(f, DogGroup)?.EntityId == farId);
+            foreach (var w in Equip(f, farElk, Medallion, "FaceAP")) yield return w;
+            Check("F claims a dog and an elk far from spawn", OwnerUid(farDog) == f.Uid && Record(f, DogGroup)?.EntityId == farId && OwnerUid(farElk) == f.Uid && Record(f, ElkGroup)?.EntityId == farElkId);
             foreach (var w in MoveTo(f, home)) yield return w;
-            yield return Wait.For("F's dog is unloaded with its chunk", () => sapi.World.GetEntityById(farId) == null, 90000);
-            foreach (var w in Equip(f, d4, Collar3, "CollarAP")) yield return w;
-            Check("claim refused while the first dog is unloaded: collar still in hand", HotbarSlotOf(f, "dogcollar-chipped-gold") >= 0 && GearSlot(d4, "CollarAP").Empty && OwnerUid(d4) == null);
-            Check("claim refused while the first dog is unloaded: record still points at the far dog", Record(f, DogGroup)?.EntityId == farId && SawMessage(f, "wolftaming-claim-alreadyowndog"));
+            yield return Wait.For("F's far dog and elk are unloaded with their chunk", () => sapi.World.GetEntityById(farId) == null && sapi.World.GetEntityById(farElkId) == null, 90000);
+            Check("while unloaded, both are still on record as F's", Record(f, DogGroup)?.EntityId == farId && Record(f, ElkGroup)?.EntityId == farElkId);
 
             yield return Wait.Ms(9000);     // give the unloaded chunk time to be written before it is loaded again
             foreach (var w in MoveTo(f, far)) yield return w;
-            Entity farAgain = null;
-            yield return Wait.For("far dog loads again", () => (farAgain = sapi.World.GetEntityById(farId)) != null, 40000);
-            if (farAgain != null)
+            Entity farAgain = null, farElkAgain = null;
+            yield return Wait.For("far dog and elk load again", () => (farAgain = sapi.World.GetEntityById(farId)) != null && (farElkAgain = sapi.World.GetEntityById(farElkId)) != null, 40000);
+            if (farAgain != null && farElkAgain != null)
             {
                 foreach (var w in WaitForBoxes(farAgain)) yield return w;
-                Check("ownership survives the chunk unload and reload", OwnerUid(farAgain) == f.Uid && Record(f, DogGroup)?.EntityId == farId && GearCode(farAgain, "CollarAP") == Collar1);
-                foreach (var w in Strip(f, farAgain, "CollarAP")) yield return w;
-                Check("F releases the far dog by taking its collar off", OwnerUid(farAgain) == null && Record(f, DogGroup) == null);
-                farAgain.WatchedAttributes.SetString("wttTag", "fardog-released");
+                foreach (var w in WaitForBoxes(farElkAgain)) yield return w;
+                Check("ownership of the dog survives the chunk unload and reload, as the elk's does",
+                    OwnerUid(farAgain) == f.Uid && Record(f, DogGroup)?.EntityId == farId && GearCode(farAgain, "CollarAP") == Collar1 && OwnerUid(farElkAgain) == f.Uid && Record(f, ElkGroup)?.EntityId == farElkId);
             }
             foreach (var w in MoveTo(f, home)) yield return w;
+            yield return Wait.For("the far dog and elk are unloaded again", () => sapi.World.GetEntityById(farId) == null && sapi.World.GetEntityById(farElkId) == null, 90000);
+
+            // a second medallion and a second collar while the first animals are far away and not loaded
+            Entity homeElk = Spawn("game:tameddeer-elk-male-adult", Ground(home.X - 8, home.Z + 6), "homeelk");
+            foreach (var w in WaitForBoxes(homeElk)) yield return w;
+            foreach (var w in Equip(f, homeElk, Medallion, "FaceAP")) yield return w;
             foreach (var w in Equip(f, d4, Collar3, "CollarAP")) yield return w;
-            Check("after releasing the far dog F can claim the dog at home", OwnerUid(d4) == f.Uid && Record(f, DogGroup)?.EntityId == d4.EntityId);
+            Check("first elk unloaded: a second medallion makes the elk at home F's (vanilla)", OwnerUid(homeElk) == f.Uid && Record(f, ElkGroup)?.EntityId == homeElk.EntityId);
+            Check("first dog unloaded: a second collar makes the dog at home F's, exactly like the medallion",
+                OwnerUid(d4) == f.Uid && Record(f, DogGroup)?.EntityId == d4.EntityId && GearCode(d4, "CollarAP") == Collar3 && !SawMessage(f, "[ingameerror]"),
+                "d4 owner " + OwnerUid(d4) + ", wears " + GearCode(d4, "CollarAP"));
+
+            yield return Wait.Ms(9000);
+            foreach (var w in MoveTo(f, far)) yield return w;
+            farAgain = null; farElkAgain = null;
+            yield return Wait.For("far dog and elk load once more", () => (farAgain = sapi.World.GetEntityById(farId)) != null && (farElkAgain = sapi.World.GetEntityById(farElkId)) != null, 40000);
+            if (farAgain != null && farElkAgain != null)
+            {
+                foreach (var w in WaitForBoxes(farAgain)) yield return w;
+                foreach (var w in WaitForBoxes(farElkAgain)) yield return w;
+                Check("the earlier elk comes back without an owner and still wears its medallion (vanilla)", OwnerUid(farElkAgain) == null && GearCode(farElkAgain, "FaceAP") == Medallion, OwnerUid(farElkAgain) + " / " + GearCode(farElkAgain, "FaceAP"));
+                Check("the earlier dog comes back without an owner and still wears its collar, exactly like the elk", OwnerUid(farAgain) == null && GearCode(farAgain, "CollarAP") == Collar1, OwnerUid(farAgain) + " / " + GearCode(farAgain, "CollarAP"));
+                Check("F still owns the dog and the elk at home", Record(f, DogGroup)?.EntityId == d4.EntityId && Record(f, ElkGroup)?.EntityId == homeElk.EntityId);
+            }
+            foreach (var w in MoveTo(f, home)) yield return w;
+            Check("back home, F's dog is still F's", OwnerUid(d4) == f.Uid && Record(f, DogGroup)?.EntityId == d4.EntityId);
 
             // ---------------------------------------------------------------- a killed dog is simply dead
             foreach (var w in Equip(b, d2, Helmet, "HelmetAP")) yield return w;
@@ -257,10 +292,6 @@ namespace WolfTamingTest
                 !d4.WatchedAttributes.HasAttribute("healthState") && !d4.WatchedAttributes.HasAttribute("mortallyWoundedTotalHours") && d4.WatchedAttributes.GetFloat("regenSpeed", 1) == 1 && d4.Alive);
             Check("restart: the collared dog without an owner is still a stray wearing its collar", OwnerUid(d3) == null && GearSlot(d3, "CollarAP") != null && !GearSlot(d3, "CollarAP").Empty);
 
-            // the one-dog rule still holds after the restart
-            foreach (var w in Equip(a, d3, Collar1, "CollarAP")) yield return w;
-            Check("restart: a second claim is still refused and the collar kept", OwnerUid(d3) == null && HotbarSlotOf(a, "dogcollar-basic-copper") >= 0 && SawMessage(a, "wolftaming-claim-alreadyowndog"));
-
             // a player without a dog claims the stray by swapping its collar
             string strayCollar = GearCode(d3, "CollarAP");
             var g = Join("WttG");
@@ -280,6 +311,22 @@ namespace WolfTamingTest
             // still owner-only after the restart
             foreach (var w in Strip(b, d1, "ArmorAP")) yield return w;
             Check("restart: a second player still cannot strip gear", GearCode(d1, "ArmorAP") == Armor);
+
+            // the newest collar still replaces the earlier dog after the restart, as the newest medallion replaces the earlier elk
+            Entity d6 = Spawn("wolftaming:dog-wolf-male", Ground(d1.Pos.X + 4, d1.Pos.Z + 3), "d6");
+            Entity elk2 = Spawn("game:tameddeer-elk-female-adult", Ground(elk.Pos.X + 4, elk.Pos.Z + 3), "elk2");
+            foreach (var w in WaitForBoxes(d6)) yield return w;
+            foreach (var w in WaitForBoxes(elk2)) yield return w;
+            foreach (var w in Equip(a, elk2, Medallion, "FaceAP")) yield return w;
+            Check("restart: a second medallion moves A's ownership to the new elk; the earlier elk keeps its medallion (vanilla)",
+                OwnerUid(elk2) == a.Uid && Record(a, ElkGroup)?.EntityId == elk2.EntityId && OwnerUid(elk) == null && GearCode(elk, "FaceAP") == Medallion, OwnerUid(elk) + " / " + GearCode(elk, "FaceAP"));
+            foreach (var w in Equip(a, d6, Collar1, "CollarAP")) yield return w;
+            Check("restart: a second collar moves A's ownership to the new dog; the earlier dog keeps its collar and armor, exactly like the elk",
+                OwnerUid(d6) == a.Uid && Record(a, DogGroup)?.EntityId == d6.EntityId && OwnerUid(d1) == null && GearCode(d1, "CollarAP") == Collar2 && GearCode(d1, "ArmorAP") == Armor,
+                OwnerUid(d1) + " / " + GearCode(d1, "CollarAP") + " / " + GearCode(d1, "ArmorAP"));
+            Check("the earlier dog dropped its stance and its stay order with its owner", Stance(d1) == 1 && Follows(d1), "stance " + Stance(d1) + ", follows " + Follows(d1));
+            foreach (var w in Strip(b, d1, "ArmorAP")) yield return w;
+            Check("the earlier dog's gear is no longer reserved for anyone", GearSlot(d1, "ArmorAP").Empty && HotbarSlotOf(b, "dogarmor") >= 0);
 
             foreach (var w in LeaveAll()) yield return w;
         }

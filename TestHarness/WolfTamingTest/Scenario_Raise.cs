@@ -1,8 +1,12 @@
-// Check 1: fed and unfed wild pups produce the intended outcomes; dog pups mature into their own breed.
+// Check 1: a wolf pup is raised the way vanilla raises an elk fawn. It eats food lying on the ground by itself,
+// nothing is fed by hand, 12 portions make it an unclaimed wolfdog and too few a wild wolf. Dog pups mature
+// into their own breed, and no dog breeds, as no elk does.
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
+using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.GameContent;
 
@@ -11,80 +15,94 @@ namespace WolfTamingTest
     public partial class HarnessSystem
     {
         static float Saturation(Entity e) => e.WatchedAttributes.GetTreeAttribute("hunger")?.GetFloat("saturation") ?? 0;
-        static ItemSlot Mouth(Entity e) => (e as EntityAgent)?.LeftHandItemSlot;
 
-        /// <summary>Right clicks the animal with the held food and waits until the vanilla eat task has swallowed it.</summary>
-        IEnumerable<Wait> FeedOnce(Bot a, Entity animal, int foodSlot, float expectSaturation, string label)
+        /// <summary>Stages portions an animal has already eaten (the value the vanilla eat task counts up).</summary>
+        static void SetSaturation(Entity e, float portions)
+        {
+            ITreeAttribute tree = e.WatchedAttributes.GetTreeAttribute("hunger");
+            if (tree == null) e.WatchedAttributes["hunger"] = tree = new TreeAttribute();
+            tree.SetFloat("saturation", portions);
+            e.WatchedAttributes.MarkPathDirty("hunger");
+        }
+
+        bool Gone(long entityId) => sapi.World.GetEntityById(entityId) == null;
+
+        /// <summary>Stone walls around a square, three blocks high (pups step up one block). half = 0 leaves a single free block.</summary>
+        List<BlockPos> BuildPen(Vec3d center, int half)
+        {
+            Block stone = sapi.World.GetBlock(new AssetLocation("game:rock-granite"));
+            var walls = new List<BlockPos>();
+            int cx = (int)center.X, cy = (int)center.Y, cz = (int)center.Z, r = half + 1;
+            for (int dx = -r; dx <= r; dx++)
+            {
+                for (int dz = -r; dz <= r; dz++)
+                {
+                    if (Math.Abs(dx) != r && Math.Abs(dz) != r) continue;
+                    for (int h = 0; h < 3; h++)
+                    {
+                        var bp = new BlockPos(cx + dx, cy + h, cz + dz, 0);
+                        sapi.World.BlockAccessor.SetBlock(stone.Id, bp);
+                        walls.Add(bp);
+                    }
+                }
+            }
+            return walls;
+        }
+
+        void RemoveBlocks(List<BlockPos> blocks)
+        {
+            foreach (var bp in blocks) sapi.World.BlockAccessor.SetBlock(0, bp);
+        }
+
+        /// <summary>Items lying on the ground around a spot, counted piece by piece.</summary>
+        int LooseItems(Vec3d around, double range, System.Func<string, bool> code = null)
+        {
+            return sapi.World.LoadedEntities.Values
+                .Where(e => e is EntityItem ei && e.Alive && ei.Itemstack != null && e.Pos.DistanceTo(around) <= range && (code == null || code(ei.Itemstack.Collectible.Code.ToString())))
+                .Sum(e => ((EntityItem)e).Itemstack.StackSize);
+        }
+
+        /// <summary>The bot throws whole stacks on the ground where it stands, as the drop key does.</summary>
+        void DropStacks(Bot b, params int[] slots)
+        {
+            foreach (int slot in slots) b.Player.InventoryManager.DropItem(Hotbar(b, slot), true);
+        }
+
+        /// <summary>Vanilla wolf pups sleep from 10 to 18 and from 1 to 3 o'clock, elk fawns from 10 to 18 and from 1 to 4, and eat nothing meanwhile.</summary>
+        static bool YoungAnimalsAwake(double hour) => hour >= 18.5 || hour < 0.5 || (hour >= 4.5 && hour < 9.5);
+
+        /// <summary>Skips the break a young animal takes between two meals (1 to 4 in-game hours), ending at an hour at which pups and fawns are awake.</summary>
+        float SkipMealBreak()
+        {
+            var cal = sapi.World.Calendar;
+            float add = 4.25f;
+            while (!YoungAnimalsAwake((cal.HourOfDay + add) % 24)) add += 0.25f;
+            cal.Add(add);
+            return add;
+        }
+
+        bool HasBehavior(string entityCode, string behaviorCode)
+        {
+            EntityProperties type = sapi.World.GetEntityType(new AssetLocation(entityCode));
+            if (type == null) throw new Exception("no entity type " + entityCode);
+            return type.Server?.BehaviorsAsJsonObj?.Any(b => b["code"].AsString() == behaviorCode) == true
+                || type.Client?.BehaviorsAsJsonObj?.Any(b => b["code"].AsString() == behaviorCode) == true;
+        }
+
+        static JsonObject GrowConfig(Entity e) => e.Properties.Server.BehaviorsAsJsonObj.FirstOrDefault(b => b["code"].AsString() == "grow");
+
+        /// <summary>Holds food out to an animal and right clicks it. Nothing may happen: neither fawns nor pups are fed by hand.</summary>
+        IEnumerable<Wait> OfferByHand(Bot a, Entity animal, int foodSlot, string label)
         {
             foreach (var w in Hold(a, foodSlot)) yield return w;
             foreach (var w in StandNextTo(a, animal)) yield return w;
             int before = Hotbar(a, foodSlot).StackSize;
+            float saturation = Saturation(animal);
+            double reach = a.Entity.Pos.DistanceTo(animal.Pos);
             foreach (var w in Click(a, animal)) yield return w;
-            yield return Wait.Until_(() => Mouth(animal) != null && (!Mouth(animal).Empty || Saturation(animal) >= expectSaturation), 3000);
-            if (label != null)
-            {
-                Check(label + ": one item left the hand", Hotbar(a, foodSlot).StackSize == before - 1, before + " -> " + Hotbar(a, foodSlot).StackSize);
-            }
-            yield return Wait.Until_(() => !animal.Alive || Saturation(animal) >= expectSaturation, 25000);
-        }
-
-        /// <summary>Breeding still works without PetAI: hand-fed adults have a pup, which matures into the same breed.</summary>
-        IEnumerator<Wait> Scenario_breed()
-        {
-            var a = Join("WttA");
-            foreach (var w in JoinSurvival(a)) yield return w;
-            if (!a.Playing) yield break;
-            var cal = sapi.World.Calendar;
-            Vec3d home = Ground(Spawnpoint.X + 6, Spawnpoint.Z + 6);
-            foreach (var w in MoveTo(a, home)) yield return w;
-
-            Vec3d pen = Ground(home.X + 3, home.Z);
-            Entity female = Spawn("wolftaming:dog-shepherd-female", pen, "mother");
-            Entity male = Spawn("wolftaming:dog-shepherd-male", Ground(pen.X + 1.5, pen.Z), "father");
-            yield return Wait.Ms(1500);
-            cal.Add(12 * 24f);            // past the initial breeding cooldown (4 to 11 days)
-            yield return Wait.Ms(500);
-
-            int meat = Give(a, "game:redmeat-raw", 40);
-            var multiply = female.WatchedAttributes.GetTreeAttribute("multiply");
-            for (int n = 1; n <= 10 && female.WatchedAttributes.GetTreeAttribute("multiply")?.GetBool("isPregnant") != true; n++)
-            {
-                foreach (var w in FeedOnce(a, female, meat, n, n == 1 ? "feeding an adult dog" : null)) yield return w;
-                cal.Add(0.5f);
-                male.TeleportToDouble(female.Pos.X + 1.2, female.Pos.Y, female.Pos.Z);
-                yield return Wait.Ms(200);
-            }
-            Check("adult female ate 10 hand-fed portions", Saturation(female) >= 10 || female.WatchedAttributes.GetTreeAttribute("multiply")?.GetBool("isPregnant") == true, Saturation(female).ToString());
-            long keepClose = sapi.Event.RegisterGameTickListener(dt => { if (male.Alive && male.Pos.DistanceTo(female.Pos) > 3) male.TeleportToDouble(female.Pos.X + 1.2, female.Pos.Y, female.Pos.Z); }, 500);
-            // Vanilla rolls a 6% chance every 3 seconds and sometimes burns a portion without success, so keep her fed.
-            System.Func<bool> pregnant = () => female.WatchedAttributes.GetTreeAttribute("multiply")?.GetBool("isPregnant") == true;
-            for (int round = 0; round < 100 && !pregnant(); round++)
-            {
-                if (Saturation(female) < 10 && Mouth(female).Empty && !Hotbar(a, meat).Empty)
-                {
-                    foreach (var w in FeedOnce(a, female, meat, Saturation(female) + 1, null)) yield return w;
-                    cal.Add(0.5f);
-                }
-                yield return Wait.Ms(3000);
-            }
-            Check("well-fed female with a male of her breed nearby becomes pregnant", pregnant(), "saturation " + Saturation(female));
-            cal.Add(20 * 24f + 2);
-            Entity pup = null;
-            yield return Wait.For("after the pregnancy a pup of the same breed is born", () =>
-                (pup = sapi.World.GetEntitiesAround(female.Pos.XYZ, 12, 6, e => e.Code.ToString() == "wolftaming:dog-shepherd-pup").FirstOrDefault()) != null, 15000);
-            sapi.Event.UnregisterGameTickListener(keepClose);
-            if (pup == null) yield break;
-            int generation = pup.WatchedAttributes.GetInt("generation");
-            Note("bornPup", new { code = Code(pup), generation, motherGeneration = female.WatchedAttributes.GetInt("generation") });
-            Check("the born pup is one generation after its mother", generation == female.WatchedAttributes.GetInt("generation") + 1, generation.ToString());
-
-            long pupId = pup.EntityId;
-            cal.Add(340f);
-            yield return Wait.For("the born pup grows up", () => sapi.World.GetEntityById(pupId) == null, 15000);
-            var grown = sapi.World.GetEntitiesAround(female.Pos.XYZ, 40, 10, e => e.Code.Path.StartsWith("dog-shepherd-") && !e.Code.Path.EndsWith("pup") && e.WatchedAttributes.GetInt("generation") == generation).FirstOrDefault();
-            Check("the bred pup matured into an adult of its parents' breed, unclaimed", grown != null && OwnerUid(grown) == null, Code(grown));
-
-            foreach (var w in LeaveAll()) yield return w;
+            yield return Wait.Ms(600);
+            Check(label, reach < 3 && Hotbar(a, foodSlot).StackSize == before && Saturation(animal) == saturation && ((animal as EntityAgent)?.LeftHandItemSlot?.Empty ?? true),
+                "hand " + before + " -> " + Hotbar(a, foodSlot).StackSize + ", portions " + Saturation(animal) + ", clicked from " + reach.ToString("0.0") + " blocks");
         }
 
         IEnumerator<Wait> Scenario_raise()
@@ -96,146 +114,203 @@ namespace WolfTamingTest
             var cal = sapi.World.Calendar;
             Vec3d home = Ground(Spawnpoint.X + 6, Spawnpoint.Z + 6);
             foreach (var w in MoveTo(a, home)) yield return w;
+            SkipMealBreak();      // start at an hour at which young animals are awake
 
-            // ---------------------------------------------------------------- 1. a fed wild pup becomes an unclaimed adult wolfdog
-            Entity pup = Spawn("game:wolf-eurasian-baby-male", Ground(home.X + 3, home.Z), "fedpup");
-            long pupId = pup.EntityId;
+            // ---------------------------------------------------------------- 0. no dog breeds, as no elk does
+            string[] breeds = { "wolf", "hunting", "shepherd", "corgi", "peach" };
+            string[] dogCodes = breeds.SelectMany(b => new[] { "wolftaming:dog-" + b + "-male", "wolftaming:dog-" + b + "-female", "wolftaming:dog-" + b + "-pup" }).ToArray();
+            string[] elkCodes = { "game:tameddeer-elk-male-adult", "game:tameddeer-elk-female-adult", "game:semitameddeer-elk-male-adult", "game:semitameddeer-elk-female-adult" };
+            Check("control: a wild adult wolf has the vanilla breeding behavior (multiply)", HasBehavior("game:wolf-eurasian-adult-female", "multiply"));
+            Check("no elk has the breeding behavior", !elkCodes.Any(c => HasBehavior(c, "multiply")));
+            Check("no dog of any breed has the breeding behavior", !dogCodes.Any(c => HasBehavior(c, "multiply")), string.Join(",", dogCodes.Where(c => HasBehavior(c, "multiply"))));
+            Check("no dog is fed by hand (no hand-feed behavior on any breed)", !dogCodes.Any(c => HasBehavior(c, "doghandfeed")));
+
+            // ---------------------------------------------------------------- 1. pens: a wolf pup and an elk fawn are raised side by side
+            // Pups run from players within 8 blocks, fawns from players and wolves within 20, so every pen is far from the others
+            // and from the spot where the bot waits.
+            Vec3d penFed = Ground(home.X + 16, home.Z), penPit = Ground(home.X - 16, home.Z), penPartial = Ground(home.X, home.Z + 16), penFawn = Ground(home.X, home.Z - 30);
+            BuildPen(penFed, 3);
+            var pitWalls = BuildPen(penPit, 0);
+            BuildPen(penPartial, 3);
+            BuildPen(penFawn, 3);
+
+            Entity pup = Spawn("game:wolf-eurasian-baby-male", new Vec3d(penFed.X - 1.5, penFed.Y, penFed.Z - 1.5), "fedpup");
+            Entity pitPup = Spawn("game:wolf-eurasian-baby-female", new Vec3d((int)penPit.X + 0.5, penPit.Y, (int)penPit.Z + 0.5), "pitpup");
+            Entity partial = Spawn("game:wolf-eurasian-baby-female", new Vec3d(penPartial.X - 1.5, penPartial.Y, penPartial.Z - 1.5), "partialpup");
+            Entity fawn = Spawn("game:deer-elk-baby-male", new Vec3d(penFawn.X - 1.5, penFawn.Y, penFawn.Z - 1.5), "fawn");
+            long pupId = pup.EntityId, pitPupId = pitPup.EntityId, partialId = partial.EntityId, fawnId = fawn.EntityId;
             double hoursAtSpawn = cal.TotalHours;
             yield return Wait.Ms(1500);
-            Check("wild pup has the vanilla mouth inventory", pup.GetBehavior<EntityBehaviorMouthInventory>() != null);
-            Check("wild pup has the hand-feed behavior", pup.SidedProperties.Behaviors.Any(b => b.PropertyName() == "wolftaminghandfeed"));
-            var growCfg = pup.Properties.Server.BehaviorsAsJsonObj.FirstOrDefault(b => b["code"].AsString() == "grow");
+
+            // the threat sensor is on every creature: it tells dogs who hurt whom
+            string[] modParts = pup.SidedProperties.Behaviors.Where(b => b.GetType().Namespace?.StartsWith("WolfTaming") == true).Select(b => b.PropertyName()).ToArray();
+            Check("wild pup has no mouth inventory and no hand-feed behavior; the mod adds only the threat sensor every creature gets",
+                pup.GetBehavior<EntityBehaviorMouthInventory>() == null && modParts.SequenceEqual(new[] { "wolftamingthreatsensor" }), string.Join(",", modParts));
+            JsonObject growCfg = GrowConfig(pup), fawnGrow = GrowConfig(fawn);
             Note("wildPupGrowConfig", growCfg?.ToString());
+            Note("fawnGrowConfig", fawnGrow?.ToString());
             Check("wild pup grow config: fed adult is the wolfdog of the same gender",
                 growCfg != null && growCfg["fedAdultEntityCodes"].AsArray<string>()?.SequenceEqual(new[] { "wolftaming:dog-wolf-male" }) == true,
                 growCfg?["fedAdultEntityCodes"].ToString());
-            int portions = growCfg?["orPortionsEatenForGrowing"].AsInt(12) ?? 12;
+            int portions = growCfg?["orPortionsEatenForGrowing"].AsInt(-1) ?? -1;
+            Check("a wolf pup needs as many portions as an elk fawn (12)", portions == 12 && fawnGrow?["orPortionsEatenForGrowing"].AsInt(-1) == 12,
+                "pup " + portions + ", fawn " + fawnGrow?["orPortionsEatenForGrowing"].AsInt(-1));
+            JsonObject pupEat = TaskConfig(pup, "seekfoodandeat"), fawnEat = TaskConfig(fawn, "seekfoodandeat");
+            Check("pup and fawn eat with the same vanilla task and the same break between meals (1 to 4 hours)",
+                pupEat != null && fawnEat != null && pupEat["mincooldownHours"].AsFloat() == 1 && pupEat["maxcooldownHours"].AsFloat() == 4
+                && fawnEat["mincooldownHours"].AsFloat() == 1 && fawnEat["maxcooldownHours"].AsFloat() == 4);
 
+            // the fawn: 11 portions are staged, the 12th is a carrot dropped into its pen
+            SetSaturation(fawn, 11);
+            int carrot = Give(a, "game:vegetable-carrot", 2);
+            foreach (var w in MoveTo(a, penFawn)) yield return w;
+            foreach (var w in OfferByHand(a, fawn, carrot, "vanilla: a carrot held out to an elk fawn is not taken")) yield return w;
+            Hotbar(a, carrot).TakeOut(1); Hotbar(a, carrot).MarkDirty();
+            foreach (var w in MoveTo(a, penFawn)) yield return w;
+            DropStacks(a, carrot);
+            foreach (var w in MoveTo(a, penPartial)) yield return w;
+            yield return Wait.Ms(300);
+            Check("the dropped carrot lies in the fawn's pen", LooseItems(penFawn, 6) == 1, LooseItems(penFawn, 6).ToString());
+
+            // the under-fed pup gets three pieces of meat and no more
+            int few = Give(a, "game:redmeat-raw", 3);
+            DropStacks(a, few);
+            foreach (var w in MoveTo(a, penFed)) yield return w;
+            yield return Wait.Ms(300);
+            Check("three pieces of meat lie in the under-fed pup's pen", LooseItems(penPartial, 6) == 3, LooseItems(penPartial, 6).ToString());
+
+            // the pup that will be fully fed: nothing is taken from the hand, and it still runs from people
+            yield return Wait.For("vanilla: a wild pup runs from a player who comes close", () => TaskActive(pup, "AiTaskFleeEntity"), 8000);
             int stick = Give(a, "game:stick", 1);
-            int bones = Give(a, "game:bone", 8);
-            int redmeat = Give(a, "game:redmeat-raw", 4);
+            int redmeat = Give(a, "game:redmeat-raw", 3);
+            foreach (var w in OfferByHand(a, pup, stick, "a stick held out to a wild pup is not taken")) yield return w;
+            foreach (var w in OfferByHand(a, pup, redmeat, "raw meat held out to a wild pup is not taken either (no hand feeding, as with a fawn)")) yield return w;
+            foreach (var w in MoveTo(a, penFed)) yield return w;
             int bushmeat = Give(a, "game:bushmeat-raw", 3);
-            int poultry = Give(a, "game:poultry-raw", 3);
+            DropStacks(a, redmeat, bushmeat, stick);
+            Hotbar(a, carrot).Itemstack = null; Hotbar(a, carrot).MarkDirty();
 
-            // something that is not food does nothing
-            foreach (var w in Hold(a, stick)) yield return w;
-            foreach (var w in StandNextTo(a, pup)) yield return w;
-            foreach (var w in Click(a, pup)) yield return w;
-            Check("a stick is not fed to the pup", Mouth(pup).Empty && Hotbar(a, stick).StackSize == 1);
+            // the pit pup: 11 portions are staged, the 12th is a piece of meat placed in its single free block
+            SetSaturation(pitPup, 11);
+            sapi.World.SpawnItemEntity(new ItemStack(sapi.World.GetItem(new AssetLocation("game:redmeat-raw")), 1), new Vec3d((int)penPit.X + 0.5, penPit.Y + 0.3, (int)penPit.Z + 0.5));
 
-            int[] menu = { bones, redmeat, bushmeat, poultry };
-            for (int n = 1; n <= portions && pup.Alive; n++)
+            foreach (var w in MoveTo(a, home)) yield return w;
+            yield return Wait.Ms(300);
+            Check("six pieces of meat and a stick lie in the pup's pen, dropped by the player", LooseItems(penFed, 6) == 7, LooseItems(penFed, 6).ToString());
+            Check("the player waits more than 8 blocks from every pup and more than 20 from the fawn",
+                a.Entity.Pos.DistanceTo(pup.Pos) > 8 && a.Entity.Pos.DistanceTo(partial.Pos) > 8 && a.Entity.Pos.DistanceTo(pitPup.Pos) > 8 && a.Entity.Pos.DistanceTo(fawn.Pos) > 20);
+
+            // ---------------------------------------------------------------- 2. the animals eat on their own
+            // The vanilla task looks for food at most every 15 seconds and then rests 1 to 4 in-game hours, so the calendar is moved on after every meal.
+            long feedingStarted = sapi.World.ElapsedMilliseconds;
+            float eatenSeen = 0, hoursSkipped = 0;
+            int breaks = 0;
+            bool secondHelping = false, shortChecked = false;
+            var mealLog = new List<string>();
+            System.Func<float> eaten = () => Saturation(pup) + Saturation(pitPup) + Saturation(partial) + Saturation(fawn);
+            System.Func<bool> allFed = () => Saturation(pup) >= portions && Saturation(pitPup) >= portions && Saturation(partial) >= 3 && Saturation(fawn) >= 12;
+            eatenSeen = eaten();
+            while (!allFed() && sapi.World.ElapsedMilliseconds - feedingStarted < 540000)
             {
-                int slot = menu[(n - 1) % 4];
-                if (Hotbar(a, slot).Empty) slot = menu.First(s => !Hotbar(a, s).Empty);
-                string food = Code(Hotbar(a, slot));
-                foreach (var w in FeedOnce(a, pup, slot, n, n <= 4 ? "feeding " + food : null)) yield return w;
-                if (n <= 4 || n == portions - 1) Check("portion " + n + " counted after eating " + food, !pup.Alive || Saturation(pup) >= n, Saturation(pup).ToString());
-                if (n == portions - 1)
-                {
-                    Check("pup is still a pup one portion short", pup.Alive && sapi.World.GetEntityById(pupId) != null, Saturation(pup).ToString());
-                }
-                cal.Add(2f);      // the pup takes a break of 1 to 1.5 in-game hours between meals
-                yield return Wait.Ms(200);
-            }
+                yield return Wait.Until_(() => eaten() > eatenSeen || allFed(), 5000);
+                if (eaten() <= eatenSeen) continue;
+                eatenSeen = eaten();
+                mealLog.Add(((sapi.World.ElapsedMilliseconds - feedingStarted) / 1000) + "s: pup " + Saturation(pup) + ", pit " + Saturation(pitPup) + ", under-fed " + Saturation(partial) + ", fawn " + Saturation(fawn));
 
-            yield return Wait.For("fed pup was replaced (vanilla grow, fed path)", () => sapi.World.GetEntityById(pupId) == null, 12000);
+                if (!shortChecked && Saturation(pup) == portions - 1)
+                {
+                    shortChecked = true;
+                    yield return Wait.Ms(4500);      // the grow behavior looks every 3 seconds
+                    Check("pup is still a pup one portion short", !Gone(pupId) && Saturation(pup) == portions - 1, Saturation(pup).ToString());
+                }
+                if (!secondHelping && Saturation(pup) >= 6)
+                {
+                    // dropped items disappear after 10 minutes, so the food comes in two helpings, as a player would bring it
+                    secondHelping = true;
+                    Check("the first helping is eaten up, the stick is left", LooseItems(penFed, 6, c => c != "game:stick") == 0 && LooseItems(penFed, 6, c => c == "game:stick") == 1,
+                        LooseItems(penFed, 6).ToString());
+                    foreach (var w in MoveTo(a, penFed)) yield return w;
+                    int poultry = Give(a, "game:poultry-raw", 3), fish = Give(a, "game:fish-raw", 2), egg = Give(a, "game:egg-chicken-raw", 1), bone = Give(a, "game:bone", 1);
+                    DropStacks(a, poultry, fish, egg, bone);
+                    foreach (var w in MoveTo(a, home)) yield return w;
+                    yield return Wait.Ms(300);
+                    Check("the second helping lies in the pen: poultry, fish, an egg, and a bone", LooseItems(penFed, 6, c => c != "game:stick") == 7, LooseItems(penFed, 6).ToString());
+                }
+
+                hoursSkipped += SkipMealBreak();
+                breaks++;
+            }
+            Note("meals", mealLog);
+            Note("feeding", new { realSeconds = (sapi.World.ElapsedMilliseconds - feedingStarted) / 1000, mealBreaksSkipped = breaks, hoursSkipped });
+
+            // ---------------------------------------------------------------- 3. outcomes
+            Check("the pup ate 12 portions from the ground by itself: raw red meat, bushmeat, poultry, fish and an egg", Saturation(pup) >= portions, Saturation(pup).ToString());
+            yield return Wait.For("fed pup was replaced (vanilla grow, fed path)", () => Gone(pupId), 45000);
             double hoursTaken = cal.TotalHours - hoursAtSpawn;
-            Check("fed growth happened long before the 336 h timer", hoursTaken < 100, hoursTaken.ToString("0.0") + " h");
-            Entity fedDog = sapi.World.GetEntitiesAround(home, 40, 10, e => e.Code.Domain == "wolftaming" && e.Code.Path.StartsWith("dog-wolf-") && !e.Code.Path.EndsWith("pup")).FirstOrDefault();
+            Check("fed growth happened before the 336 h timer", hoursTaken < 336, hoursTaken.ToString("0.0") + " h");
+            Entity fedDog = sapi.World.GetEntitiesAround(penFed, 12, 6, e => e.Code.Domain == "wolftaming" && e.Code.Path.StartsWith("dog-wolf-") && !e.Code.Path.EndsWith("pup")).FirstOrDefault();
             Check("fed male pup became wolftaming:dog-wolf-male", Code(fedDog) == "wolftaming:dog-wolf-male", Code(fedDog));
+            Check("bones and sticks are not food: both are still lying in the pen, all food is gone",
+                LooseItems(penFed, 8, c => c == "game:bone") == 1 && LooseItems(penFed, 8, c => c == "game:stick") == 1 && LooseItems(penFed, 8) == 2, LooseItems(penFed, 8).ToString());
             if (fedDog != null)
             {
                 Check("the new wolfdog is unclaimed", OwnerUid(fedDog) == null && Record(a, DogGroup) == null);
                 Check("the new wolfdog can be claimed (has the dog ownership group)", fedDog.GetBehavior<EntityBehaviorOwnable>()?.Group == DogGroup, fedDog.GetBehavior<EntityBehaviorOwnable>()?.Group);
-                Note("fedDog", new { code = Code(fedDog), fed = fedDog.Attributes.GetBool("wasFedToAdulthood"), generation = fedDog.WatchedAttributes.GetInt("generation"), hoursTaken });
+                Check("the new wolfdog was fed to adulthood (vanilla marker)", fedDog.Attributes.GetBool("wasFedToAdulthood"));
+                Check("an adult dog has no breeding behavior and no breeding state", fedDog.GetBehavior<EntityBehaviorMultiplyBase>() == null && fedDog.WatchedAttributes.GetTreeAttribute("multiply") == null);
+                Note("fedDog", new { code = Code(fedDog), generation = fedDog.WatchedAttributes.GetInt("generation"), hoursTaken });
+                int meat = Give(a, "game:redmeat-raw", 2);
+                foreach (var w in OfferByHand(a, fedDog, meat, "raw meat held out to an adult dog is not taken")) yield return w;
+                Hotbar(a, meat).Itemstack = null; Hotbar(a, meat).MarkDirty();
+                foreach (var w in MoveTo(a, home)) yield return w;
                 fedDog.Die(EnumDespawnReason.Removed);
             }
             Check("no wild adult wolf appeared from the fed pup", sapi.World.GetEntitiesAround(home, 40, 10, e => e.Code.Path.StartsWith("wolf-eurasian-adult")).Length == 0);
 
-            // ---------------------------------------------------------------- 1b. a fed pup without room waits, and wastes no food
-            Vec3d pit = Ground(home.X - 6, home.Z + 8);
-            Block stone = sapi.World.GetBlock(new AssetLocation("game:rock-granite"));
-            var pitWalls = new List<BlockPos>();
-            int px = (int)pit.X, py = (int)pit.Y, pz = (int)pit.Z;
-            foreach (var off in new[] { new[] { 1, 0 }, new[] { -1, 0 }, new[] { 0, 1 }, new[] { 0, -1 } })
-            {
-                for (int h = 0; h < 3; h++)      // pups step up one block, so the pen is three high
-                {
-                    var bp = new BlockPos(px + off[0], py + h, pz + off[1], 0);
-                    sapi.World.BlockAccessor.SetBlock(stone.Id, bp);
-                    pitWalls.Add(bp);
-                }
-            }
-            Entity pitPup = Spawn("game:wolf-eurasian-baby-female", new Vec3d(px + 0.5, py, pz + 0.5), "pitpup");
-            long pitPupId = pitPup.EntityId;
-            yield return Wait.Ms(1200);
-            int extra = Give(a, "game:redmeat-raw", 16);
-            for (int n = 1; n <= portions && pitPup.Alive; n++)
-            {
-                foreach (var w in FeedOnce(a, pitPup, extra, n, null)) yield return w;
-                cal.Add(2f);
-                yield return Wait.Ms(200);
-            }
+            // the elk fawn next to it went the same way
+            Check("vanilla: the fawn ate the carrot from the ground", Saturation(fawn) >= 12 && LooseItems(penFawn, 8) == 0, Saturation(fawn) + " portions, " + LooseItems(penFawn, 8) + " items left");
+            yield return Wait.For("vanilla: the fed fawn was replaced", () => Gone(fawnId), 45000);
+            Entity elk = sapi.World.GetEntitiesAround(penFawn, 12, 6, e => e.Code.Path.StartsWith("semitameddeer-elk-")).FirstOrDefault();
+            Check("vanilla: the fed fawn became a semi-tamed elk, as the fed pup became a wolfdog", Code(elk) == "game:semitameddeer-elk-male-adult", Code(elk));
+            elk?.Die(EnumDespawnReason.Removed);
+
+            // a fully fed pup without room waits
             yield return Wait.Ms(4500);
-            Check("a fully fed pup that has no room for an adult stays a pup for now", sapi.World.GetEntityById(pitPupId) != null && Saturation(pitPup) >= portions, Saturation(pitPup).ToString());
-            int extraBefore = Hotbar(a, extra).StackSize;
-            foreach (var w in Hold(a, extra)) yield return w;
-            foreach (var w in StandNextTo(a, pitPup)) yield return w;
-            foreach (var w in Click(a, pitPup)) yield return w;
-            yield return Wait.Ms(400);
-            Check("more food offered to a fully fed pup is not taken", Hotbar(a, extra).StackSize == extraBefore && Mouth(pitPup).Empty);
-            foreach (var bp in pitWalls) sapi.World.BlockAccessor.SetBlock(0, bp);
-            yield return Wait.For("once it has room the fully fed pup grows up", () => sapi.World.GetEntityById(pitPupId) == null, 12000);
-            var pitDog = sapi.World.GetEntitiesAround(pit, 12, 6, e => e.Code.ToString() == "wolftaming:dog-wolf-female").FirstOrDefault();
+            Check("a fully fed pup that has no room for an adult stays a pup for now", !Gone(pitPupId) && Saturation(pitPup) >= portions, Saturation(pitPup).ToString());
+            RemoveBlocks(pitWalls);
+            yield return Wait.For("once it has room the fully fed pup grows up", () => Gone(pitPupId), 15000);
+            var pitDog = sapi.World.GetEntitiesAround(penPit, 12, 6, e => e.Code.ToString() == "wolftaming:dog-wolf-female").FirstOrDefault();
             Check("a fed female pup becomes wolftaming:dog-wolf-female", pitDog != null);
             pitDog?.Die(EnumDespawnReason.Removed);
-            ClearHotbar(a);
-            bones = Give(a, "game:bone", 8); redmeat = Give(a, "game:redmeat-raw", 4); bushmeat = Give(a, "game:bushmeat-raw", 3); poultry = Give(a, "game:poultry-raw", 3);
-            menu = new[] { bones, redmeat, bushmeat, poultry };
 
-            // ---------------------------------------------------------------- 2. unfed and under-fed wild pups grow into wild wolves;
+            Check("under-fed pup ate its 3 pieces and is still a pup", !Gone(partialId) && Saturation(partial) == 3 && LooseItems(penPartial, 8) == 0, Saturation(partial).ToString());
+
+            // ---------------------------------------------------------------- 4. unfed and under-fed wild pups grow into wild wolves;
             //                                                                     dog pups grow into adults of their own breed
-            Entity partial = Spawn("game:wolf-eurasian-baby-female", Ground(home.X + 3, home.Z + 2), "partialpup");
-            yield return Wait.Ms(1200);
-            for (int n = 1; n <= 3; n++)
-            {
-                int slot = menu.First(s => !Hotbar(a, s).Empty);
-                foreach (var w in FeedOnce(a, partial, slot, n, null)) yield return w;
-                cal.Add(2f);
-                yield return Wait.Ms(200);
-            }
-            Check("under-fed pup ate 3 portions and is still a pup", partial.Alive && Saturation(partial) >= 3 && Saturation(partial) < portions, Saturation(partial).ToString());
-
-            Entity unfed = Spawn("game:wolf-eurasian-baby-male", Ground(home.X - 18, home.Z), "unfedpup");
-            string[] breeds = { "wolf", "hunting", "shepherd", "corgi", "peach" };
+            Entity unfed = Spawn("game:wolf-eurasian-baby-male", Ground(home.X - 18, home.Z + 14), "unfedpup");
             var dogPups = new Dictionary<string, Entity>();
             for (int i = 0; i < breeds.Length; i++)
             {
-                dogPups[breeds[i]] = Spawn("wolftaming:dog-" + breeds[i] + "-pup", Ground(home.X + 14 + i * 3, home.Z + 14), "pup-" + breeds[i]);
+                dogPups[breeds[i]] = Spawn("wolftaming:dog-" + breeds[i] + "-pup", Ground(home.X + 14 + i * 3, home.Z + 30), "pup-" + breeds[i]);
             }
-            // a pup as the vanilla multiply behavior creates it: generation = mother + 1
-            Entity bredPup = Spawn("wolftaming:dog-hunting-pup", Ground(home.X + 14, home.Z + 20), "bredpup");
-            bredPup.WatchedAttributes.SetInt("generation", 1);
             yield return Wait.Ms(1500);
 
             Check("dog pups have no ownership, gear or combat parts",
                 dogPups.Values.All(p => p.GetBehavior<EntityBehaviorOwnable>() == null && p.GetBehavior<EntityBehaviorAttachable>() == null
                     && !(Tasks(p)?.AllTasks.Any(t => t.GetType().Name.StartsWith("AiTaskDog") || t is AiTaskMeleeAttack || t is AiTaskSeekEntity) ?? false)));
-            var pupGrow = dogPups["corgi"].Properties.Server.BehaviorsAsJsonObj.FirstOrDefault(b => b["code"].AsString() == "grow");
-            Note("dogPupGrowConfig", pupGrow?.ToString());
+            Note("dogPupGrowConfig", GrowConfig(dogPups["corgi"])?.ToString());
+            int pupMeat = Give(a, "game:redmeat-raw", 2);
+            foreach (var w in OfferByHand(a, dogPups["shepherd"], pupMeat, "raw meat held out to a dog pup is not taken")) yield return w;
+            foreach (var w in MoveTo(a, home)) yield return w;
 
             // get the bot out of the way of the wild wolves that are about to grow up
             Console("/gamemode " + a.Name + " creative");
             yield return Wait.Ms(300);
 
-            long partialId = partial.EntityId, unfedId = unfed.EntityId;
+            long unfedId = unfed.EntityId;
             var pupIds = dogPups.ToDictionary(k => k.Key, k => k.Value.EntityId);
-            long bredId = bredPup.EntityId;
             cal.Add(340f);
-            yield return Wait.For("all pups grew up after 340 h", () =>
-                sapi.World.GetEntityById(partialId) == null && sapi.World.GetEntityById(unfedId) == null
-                && sapi.World.GetEntityById(bredId) == null && pupIds.Values.All(id => sapi.World.GetEntityById(id) == null), 15000);
+            yield return Wait.For("all pups grew up after 340 h", () => Gone(partialId) && Gone(unfedId) && pupIds.Values.All(Gone), 20000);
 
             var around = sapi.World.GetEntitiesAround(home, 80, 20, e => !(e is EntityPlayer) && e is EntityAgent);
             Note("entitiesAfterGrowth", around.Select(e => Code(e) + "@" + P(e.Pos)).ToArray());
@@ -248,14 +323,11 @@ namespace WolfTamingTest
 
             foreach (string breed in breeds)
             {
-                // the wolf breed gets one from its own pup only (the fed wild pup's dog was removed above)
-                int expected = breed == "hunting" ? 2 : 1;
+                // the wolfdogs raised from wild pups were removed above, so each breed has exactly the adult from its own pup
                 var adults = around.Where(e => e.Alive && e.Code.Domain == "wolftaming" && (e.Code.Path == "dog-" + breed + "-male" || e.Code.Path == "dog-" + breed + "-female")).ToArray();
-                Check("dog pup(s) of breed '" + breed + "' matured into " + expected + " adult(s) of the same breed", adults.Length == expected, string.Join(",", adults.Select(Code)));
-                Check("grown '" + breed + "' dogs are unclaimed", adults.All(d => OwnerUid(d) == null));
+                Check("dog pup of breed '" + breed + "' matured into one adult of the same breed", adults.Length == 1, string.Join(",", adults.Select(Code)));
+                Check("grown '" + breed + "' dog is unclaimed", adults.All(d => OwnerUid(d) == null));
             }
-            var bredAdult = around.FirstOrDefault(e => e.Alive && e.Code.Path.StartsWith("dog-hunting-") && e.WatchedAttributes.GetInt("generation") == 1);
-            Check("bred pup kept its generation when it matured", bredAdult != null, Code(bredAdult));
             Check("no pup is left", !around.Any(e => e.Alive && e.Code.Path.EndsWith("-pup") && sapi.World.GetEntityById(e.EntityId) != null && e.Code.Domain == "wolftaming"));
 
             foreach (var w in LeaveAll()) yield return w;
