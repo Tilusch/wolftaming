@@ -176,13 +176,6 @@
                 "code": "harvestable"
             },
             {
-                "code": "multiply",
-                "enabledByType": {
-                    "*-female": true,
-                    "*-male": false
-                }
-            },
-            {
                 "code": "selectionboxes",
                 "selectionBoxesByType": {
                     "dog-corgi-*": [
@@ -405,22 +398,6 @@
             },
             {
                 "code": "breathe"
-            },
-            {
-                "code": "multiply",
-                "enabledByType": {
-                    "*-female": true,
-                    "*-male": false
-                },
-                "spawnEntityCode": "wolftaming:dog-{type}-pup",
-                "requiresNearbyEntityCode": "wolftaming:dog-{type}-male",
-                "requiresNearbyEntityRange": 4,
-                "spawnQuantityMin": 1,
-                "spawnQuantityMax": 1,
-                "pregnancyDays": 20,
-                "multiplyCooldownDaysMin": 4,
-                "multiplyCooldownDaysMax": 11,
-                "portionsEatenForMultiply": 10
             },
             {
                 "code": "emotionstates",

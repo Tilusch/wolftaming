@@ -9,7 +9,7 @@ It needs no other mod. It targets Vintage Story 1.22.7.
 - A wolf pup is raised the way an elk fawn is. Find a wild wolf pup. Pups run from people, so fence it in or catch it in a basket trap first. Drop meat, fish or eggs on the ground near it and step back: the pup walks over and eats one piece at a time, with one to four in-game hours between meals.
 - After 12 portions it grows up within moments into an adult wolfdog that does not belong to anyone yet. It needs about 2 x 2 blocks of free space to do so. Nothing shows how many portions a pup has eaten; that is the same for a fawn.
 - A pup that is not fed enough grows into an ordinary wild wolf 14 days after its birth. A pup released from a basket trap gets more time (the vanilla rule for hand-raised animals).
-- Pups bought from traders or born to your dogs grow into adults of their own breed after 14 days, fed or not.
+- Pups bought from traders grow into adults of their own breed after 14 days, fed or not.
 
 ## Making a dog yours
 - Hold a dog collar and Ctrl + right click the neck of an adult dog that nobody owns. The dog is now yours.
@@ -54,7 +54,7 @@ All commands use the Dog Bone Flute in your hand.
 - Dogs cannot be healed with poultices, and there is no "downed" state: a dog that is killed is dead. Its owner can then collar another dog, and whatever it wore can be taken off the body by anyone.
 
 ## Good to know
-- Feed adult dogs the same way as pups. Well-fed females have pups when a male of the same breed is close by.
+- Like elks, dogs do not breed. Other breeds than the wolfdog come from traders, who sell wolfdog, hunting dog, shepherd and corgi pups.
 - Throw a dog toy and your dog fetches it.
 - Dogs tamed with older versions of this mod (which used PetAI) are not carried over. Take such a dog's collar off and put it back on to claim it.
 - Gone together with PetAI: dog names, the Sit / Lie / Speak commands, obedience, pet cushions and the taming progress messages.
