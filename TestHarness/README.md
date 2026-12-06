@@ -16,7 +16,7 @@ bash build.sh
 ```
 
 ```bash
-VINTAGE_STORY=/path/to/vintagestory-server WTT_TIMEOUT=1200 bash TestHarness/run.sh raise ownership+ownership2 gear+gear2 follow recall combat
+VINTAGE_STORY=/path/to/vintagestory-server WTT_TIMEOUT=1200 bash TestHarness/run.sh raise ownership+ownership2 gear+gear2 follow recall combat hunt
 ```
 
 `WTT_TIMEOUT` is the time limit per server boot in seconds (default 420). `raise` needs the longer limit: it waits
@@ -37,6 +37,7 @@ non-zero if any check failed or the server logged an error. Reports are written 
 | `follow` | Ordinary following without teleports, Stay and Follow, the flute reaching only the caller's own collared dog, ending with the collar |
 | `recall` | Dog Bone Flute vs vanilla bone flute and elk: settings, clear path, obstacle, distance limits, unloaded animals, lethal damage |
 | `combat` | All four stances, attack target, call off, Passive mid-bite, recall during a pursuit, two players commanding two dogs, PvP on and off, pups |
+| `hunt` | The Aggressive stance: which creatures are hunted and which are spared (asked of the dog's target policy on real spawned creatures, and shown in real fights), bred against wild, other players with PvP on, the 40 block leash on the owner, the 20 block leash on a Stay spot, the Stay spot moving with a flute call, giving up on an animal in a closed pen (within seconds) or one it cannot catch (after 20 seconds), a long fight that keeps bringing bites, call off and flute call during a hunt or a defensive fight, the same animal being hunted again after two minutes, and an attacker of the owner taking precedence over a hunt |
 
 ## What these tests cannot see
 

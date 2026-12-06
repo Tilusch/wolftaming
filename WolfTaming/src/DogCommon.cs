@@ -2,6 +2,7 @@ using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Config;
 using Vintagestory.API.Server;
+using Vintagestory.GameContent;
 
 namespace WolfTaming
 {
@@ -69,6 +70,32 @@ namespace WolfTaming
         public static bool IsFollowing(Entity entity)
         {
             return entity.WatchedAttributes.GetBool(FollowAttribute, true);
+        }
+
+        /// <summary>
+        /// The owner as someone the dog can be with right now: online, alive, in the dog's dimension and not
+        /// a spectator. Null otherwise, and for a dog without an owner. Server side only.
+        /// </summary>
+        public static EntityPlayer PresentOwner(Entity dog)
+        {
+            string ownerUid = GetOwnerUid(dog);
+            if (ownerUid == null) return null;
+
+            IServerPlayer owner = dog.World.PlayerByUid(ownerUid) as IServerPlayer;
+            if (owner == null || owner.ConnectionState != EnumClientState.Playing) return null;
+
+            EntityPlayer ownerEntity = owner.Entity;
+            if (ownerEntity == null || !ownerEntity.Alive || ownerEntity.Pos.Dimension != dog.Pos.Dimension) return null;
+            if (owner.WorldData.CurrentGameMode == EnumGameMode.Spectator) return null;
+
+            return ownerEntity;
+        }
+
+        /// <summary>True while the dog is on a rope.</summary>
+        public static bool IsTiedUp(Entity dog)
+        {
+            var clothIds = dog.GetBehavior<EntityBehaviorRopeTieable>()?.ClothIds;
+            return clothIds?.value != null && clothIds.value.Length > 0;
         }
 
         public static string StanceName(EnumDogStance stance, string languageCode = null)

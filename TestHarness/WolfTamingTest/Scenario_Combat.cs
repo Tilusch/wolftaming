@@ -265,11 +265,10 @@ namespace WolfTamingTest
             foreach (var w in Observe(dog, drifter, 9000, (f, l) => { fought = f; loss = l; })) yield return w;
             Check("Protective: does not hunt a drifter that harms nobody", !fought && loss <= 0, "fought=" + fought);
             foreach (var w in SetStance(a, fa, dog, 3)) yield return w;
-            yield return Wait.For("Aggressive: hunts a creature from the configured species list (drifter)", () => !drifter.Alive || Health(drifter) < drifterBefore, 25000);
-            Check("Aggressive: leaves creatures alone that are not on the list", Health(bystander) >= 100);
+            yield return Wait.For("Aggressive: hunts a drifter that harms nobody", () => !drifter.Alive || Health(drifter) < drifterBefore, 25000);
+            Check("Aggressive: does not go for the straw dummy standing nearby", Health(bystander) >= 100);
             foreach (var w in CallOff(a, fa)) yield return w;
             Check("Call off works in Aggressive", !Fighting(dog));
-            float drifterAfterCallOff = Health(drifter);
             float dogAtCallOff = Health(dog);
             long callOffMs = sapi.World.ElapsedMilliseconds, firstFightMs = 0; float dogHealthAtFirstFight = 0;
             long pauseWatch = sapi.Event.RegisterGameTickListener(dt =>
@@ -282,11 +281,14 @@ namespace WolfTamingTest
             Note("huntPause", new { foughtAgainAfterMs = firstFightMs == 0 ? -1 : firstFightMs - callOffMs, bittenByDrifterFirst = provoked });
             Check("after a call-off an aggressive dog does not start hunting again right away (it may defend itself if bitten)", firstFightMs == 0 || provoked,
                 firstFightMs == 0 ? "did not fight for 6 s" : "fought after " + (firstFightMs - callOffMs) + " ms, provoked=" + provoked);
-            if (drifter.Alive)
-            {
-                yield return Wait.For("the aggressive dog resumes hunting on its own after the pause", () => !drifter.Alive || Health(drifter) < drifterAfterCallOff, 25000);
-            }
-            drifter.Die(EnumDespawnReason.Removed); bystander.Die(EnumDespawnReason.Removed);
+            // The drifter the dog was called off from is left alone for a while (see the hunt scenario), so the
+            // return to hunting is shown with a second one.
+            drifter.Die(EnumDespawnReason.Removed);
+            Entity drifter2 = Spawn("game:drifter-normal", near(12, -6), "drifter2");
+            yield return Wait.Ms(600);
+            float drifter2Before = Health(drifter2);
+            yield return Wait.For("the aggressive dog resumes hunting on its own after the pause", () => !drifter2.Alive || Health(drifter2) < drifter2Before, 30000);
+            drifter2.Die(EnumDespawnReason.Removed); bystander.Die(EnumDespawnReason.Removed);
             foreach (var w in SetStance(a, fa, dog, 1)) yield return w;
             Console("/gamemode " + a.Name + " survival"); Console("/gamemode " + b.Name + " survival");
             yield return Wait.Ms(400);
@@ -380,11 +382,20 @@ namespace WolfTamingTest
             foreach (var w in CallOff(a, fa)) yield return w;
             HealFully(dog); HealFully(b.Entity);
             foreach (var w in HoldEmpty(b)) yield return w;
-            foreach (var w in StandNextTo(b, dog, -1.3)) yield return w;
-            yield return Wait.Ms(1200);
-            dogBefore = Health(dog); bBefore = Health(b.Entity);
-            b.EntityInteraction(dog, 0, 0);
-            yield return Wait.Until_(() => Health(dog) < dogBefore, 2000);
+            // The punch is staging: the dog may have been nudged out of reach in the meantime (B's own dog comes
+            // running back to B here), so it is repeated until it has landed.
+            int punches = 0;
+            do
+            {
+                punches++;
+                foreach (var w in StandNextTo(b, dog, -1.3)) yield return w;
+                yield return Wait.Ms(1200);
+                dogBefore = Health(dog); bBefore = Health(b.Entity);
+                b.EntityInteraction(dog, 0, 0);
+                yield return Wait.Until_(() => Health(dog) < dogBefore, 2000);
+            }
+            while (Health(dog) >= dogBefore && punches < 4);
+            Check("PvP on: the other player's punch landed on the dog", Health(dog) < dogBefore, "punches needed: " + punches);
             yield return Wait.For("PvP on: a neutral dog fights back against the player who hit it", () => Health(b.Entity) < bBefore || !b.Entity.Alive, 10000);
             foreach (var w in CallOff(a, fa)) yield return w;
             HealFully(b.Entity); HealFully(dog);

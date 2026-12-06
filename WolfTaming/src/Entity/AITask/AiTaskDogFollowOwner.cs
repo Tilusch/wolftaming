@@ -35,35 +35,14 @@ namespace WolfTaming
             companion = entity.GetBehavior<EntityBehaviorDogCompanion>();
         }
 
-        private Entity ResolveOwner()
-        {
-            string ownerUid = DogCommon.GetOwnerUid(entity);
-            if (ownerUid == null) return null;
-
-            IServerPlayer owner = entity.World.PlayerByUid(ownerUid) as IServerPlayer;
-            if (owner == null || owner.ConnectionState != EnumClientState.Playing) return null;
-
-            EntityPlayer ownerEntity = owner.Entity;
-            if (ownerEntity == null || !ownerEntity.Alive || ownerEntity.Pos.Dimension != entity.Pos.Dimension) return null;
-            if (owner.WorldData.CurrentGameMode == EnumGameMode.Spectator) return null;
-
-            return ownerEntity;
-        }
-
-        private bool IsTiedUp()
-        {
-            var clothIds = entity.GetBehavior<EntityBehaviorRopeTieable>()?.ClothIds;
-            return clothIds?.value != null && clothIds.value.Length > 0;
-        }
-
         public override bool ShouldExecute()
         {
             if (entity.World.ElapsedMilliseconds < cooldownUntilMs) return false;
             if (!PreconditionsSatisfied()) return false;
             if (companion != null && (!companion.Following || companion.InCombat || companion.RecallActive)) return false;
-            if (IsTiedUp()) return false;      // a dog on a rope stays where it is tied
+            if (DogCommon.IsTiedUp(entity)) return false;      // a dog on a rope stays where it is tied
 
-            Entity owner = ResolveOwner();
+            Entity owner = DogCommon.PresentOwner(entity);
             if (owner == null)
             {
                 targetEntity = null;

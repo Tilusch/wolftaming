@@ -20,14 +20,16 @@ Give yourself items with `/giveitem <code>`.
 ## 2. Raising
 1. Fence in a few blocks under the open sky and `/entity spawn wolf-eurasian-baby-male 1` inside. In survival mode, expect the
    pup to run from you while you are within about 8 blocks.
-2. Hold raw meat, look at the pup and right click. Expect nothing: no "Feed" hint, the meat stays in your hand.
+2. Hand feeding no longer exists. To confirm: hold raw meat, look at the pup and right click. Nothing may
+   happen: no "Feed" hint, and the meat stays in your hand.
 3. Drop a few pieces of raw meat into the pen (Q) and walk more than 8 blocks away. Expect the pup to walk
    to the meat within a minute or so, to hear it eat, and one piece to disappear. A bone dropped next to
    the meat must stay. (Between 10 and 18 o'clock and between 1 and 3 o'clock pups mostly sleep.)
 4. The pup rests 1 to 4 in-game hours after each meal (`/time add 5 hours`), and dropped items vanish after
    10 minutes, so bring fresh meat. After 12 pieces expect the pup to turn into a wolfdog whose info text
    says "Unclaimed. A collar makes it yours."
-5. Right click an adult dog with raw meat in hand. Expect nothing: dogs are not fed by hand and do not breed.
+5. The same for an adult dog: right click it with raw meat in hand. Nothing may happen. Dogs are not fed by
+   hand and do not breed, exactly like elks.
 
 ## 3. Collar and gear
 1. Hold a dog collar, Ctrl + right click the wolfdog's neck. Expect the collar on the dog, the chat line
@@ -65,7 +67,28 @@ Give yourself items with `/giveitem <code>`.
    flute to still call it. F, Follow: it comes along again.
 8. Tie the dog to a fence with a rope and walk away. Expect it to stay.
 
-## 5. Things to watch for
+## 5. Aggressive stance
+The headless tests cover which creatures are hunted, the leash and giving up. These steps are for what they
+cannot show: real animals that run and fight back, water, and the rope.
+1. Set the dog to Aggressive near wild animals (hares, deer, a boar). Expect it to attack them on its own,
+   one after the other, and to come back to you when none is left within about 40 blocks of you. An animal
+   that has bitten the dog is an attacker: the dog may follow that one farther, for up to 30 seconds after
+   its last bite.
+2. Walk on while it chases a hare or a deer it cannot catch. Expect it to give up within about 20 seconds and
+   follow you again, not to vanish after the animal.
+3. Stand next to a pond or the sea with fish in it. Expect the dog to ignore the fish.
+4. Put a wild-caught animal in a fenced pen and stand nearby. Expect the dog to try for a moment at most and
+   then leave it alone for two minutes, and to attack other animals in the meantime.
+5. Bring it near a wolf pup, an elk calf, another dog without a collar, a trader and your own bred farm
+   animals (their info text shows "Generation 1" or higher). Expect it to attack none of them.
+6. F, Stay, then walk 60 blocks away and let an animal wander near the dog. Expect an attack only when the
+   animal is within about 20 blocks of the spot where the dog was told to stay.
+7. Tie the Aggressive dog to a fence with a rope while animals are near. Expect it not to hunt. Hit the dog
+   yourself with another character or let a wolf attack it: it still defends itself.
+8. Meet a bear with an Aggressive dog. Expect the dog to attack it. It will usually die; that is the rule
+   "attacks everything" and "a dog that is killed is dead" together.
+
+## 6. Things to watch for
 - Dogs show their breed name (names from older worlds are no longer displayed).
 - A poultice used on a hurt dog (Ctrl + right click) must not heal it. A dog brought to 0 health dies at once.
 - Attack animations, the run and trot animations while following, and the recall trot look right for every

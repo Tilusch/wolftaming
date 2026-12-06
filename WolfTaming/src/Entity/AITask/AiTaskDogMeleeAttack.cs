@@ -31,7 +31,10 @@ namespace WolfTaming
         public override bool ShouldExecute()
         {
             if (companion == null || !companion.CombatPossible) return false;
-            return base.ShouldExecute();
+            if (!base.ShouldExecute()) return false;
+
+            if (targetEntity != null) companion.OnEngaged(targetEntity, true);
+            return true;
         }
 
         protected override bool ShouldRetaliateForRange(float range) => false;
@@ -62,7 +65,11 @@ namespace WolfTaming
         {
             // Last check before the bite lands: a call-off, a recall or a switch to passive cancels it.
             if (targetEntity == null || companion == null || !companion.IsValidTarget(targetEntity)) return;
+
+            Entity target = targetEntity;
+            bool inReach = hasDirectContact(target, minDist, minVerDist);
             base.attackTarget();
+            if (inReach) companion.OnBiteLanded(target);
         }
 
         public override void FinishExecute(bool cancelled)

@@ -48,11 +48,38 @@ All commands use the Dog Bone Flute in your hand.
 | Passive | Stops fighting at once. Never starts a fight and never fights back |
 | Neutral | Fights back against an attacker that hurt it. A newly collared dog starts here |
 | Protective | Also attacks whoever hurts you and whatever you hit |
-| Aggressive | Also hunts drifters, shivers, bowtorns and hyenas on its own |
+| Aggressive | Also attacks every creature it notices, on its own: wild animals and monsters alike (details below) |
 
 - The current stance is shown as an icon at the top of the screen while you hold the flute. The text shown when you look at your dog gives its stance and whether it follows or stays.
-- **Call off** works in every stance. It stops the chase and cancels a bite that has not landed yet. A dog that is hurt again afterwards still defends itself, and an Aggressive dog starts hunting again after about 10 seconds; choose Passive to keep it out of a fight completely.
-- A dog never attacks its owner or its owner's elk. It fights other players and their animals only on servers that allow PvP.
+- **Call off** works in every stance. It stops the chase and cancels a bite that has not landed yet. A dog that is hurt again afterwards still defends itself. An Aggressive dog starts hunting again after about 10 seconds, but it leaves the animal you called it off from alone for two minutes. Choose Passive to keep it out of a fight completely.
+- A dog never attacks its owner or its owner's elk. It fights other players and their animals only on servers that allow PvP, and even there never on its own: only when they hurt it or you, when you hit them yourself, or on your order.
+
+### What an Aggressive dog hunts
+Every creature it notices within 30 blocks: boars, wolves, bears, deer, hares, foxes, chickens, drifters, shivers, bowtorns, locusts and so on. It picks a fight with a bear as readily as with a hare, and a dog that is killed is dead, so think about where you use this stance.
+
+It does **not** go for these on its own:
+- players, and anything that belongs to a player (collared dogs, elks with a medallion, hacked locusts, mechanical helpers)
+- traders and villagers
+- other dogs and pups of this mod, and tame elks, with or without an owner
+- wolf pups and elk calves, so it cannot kill the ones you are raising
+- farm animals that were born in captivity. An animal you caught in the wild always counts as wild; only its young, born in your pen, are spared. Keep an Aggressive dog away from wild-caught animals
+- straw dummies, worms and grubs, fish and whatever else swims or flies
+- the small bells and the eidolon of the story locations
+
+You can still send it at any of these with **Attack target**, except traders, villagers and your own animals (and other players and what is theirs only where PvP is allowed). The dog also still defends itself and you against whatever attacks.
+
+An Aggressive dog stays near you:
+- While it follows, it only hunts what is within 40 blocks of you. A chase ends when the animal gets farther away than that.
+- If you told it to **Stay**, it only hunts what comes within 20 blocks of that spot. After a kill it stays where it is; it does not walk back to the spot. If defending you, an order or a flute call takes it far from the spot, the place where it ends up is its spot from then on.
+- It gives up on an animal it finds no way to (in a pen, across a gap) or cannot get a bite on within 20 seconds, and leaves that animal alone for two minutes.
+- Whoever attacks you or the dog comes first: it drops a hunt for that at once.
+- A dog on a rope does not hunt.
+- While you are away (offline, dead or in another dimension), a following dog hunts within 20 blocks of the place where you left it.
+
+These limits are for hunting only. An animal that has hurt the dog or you is an attacker, not prey: the dog fights it for up to 30 seconds after its last hit and follows it beyond the 40 or 20 blocks to do so.
+
+The lists, ranges and times can be changed in `assets/wolftaming/entities/land/dog-adult.json`, in the `dogcompanion` block of the server behaviors: `huntEntityCodes` (what is hunted, `"*"` means everything), `neverHuntEntityCodes` (what is spared), `huntBredAnimals` (set to `true` to hunt farm animals born in captivity as well), `huntLeashRange`, `huntStayRange`, `huntPatienceSeconds`, `huntGiveUpSeconds` and `huntPauseSeconds` (the pause after Call off or a flute call). The 30 blocks are `seekingRange` of the `dogseekentity` task in the same file. Players, animals that belong or can belong to a player, traders, villagers and whatever swims or flies are never hunted on the dog's own initiative, whatever the lists say.
+
 - Pups do not fight. An adult dog that nobody has collared defends itself when it is hurt, like a Neutral dog.
 - Dogs cannot be healed with poultices, and there is no "downed" state: a dog that is killed is dead. Its owner can then collar another dog, and whatever it wore can be taken off the body by anyone.
 

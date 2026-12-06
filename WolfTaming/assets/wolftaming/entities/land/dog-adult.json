@@ -464,14 +464,24 @@
             {
                 "code": "dogcompanion",
                 "huntEntityCodes": [
-                    "drifter-*",
-                    "shiver-*",
-                    "bowtorn-*",
-                    "wolf-male",
-                    "wolf-female",
-                    "hyena-*",
-                    "squirrel-*"
-                ]
+                    "*"
+                ],
+                "neverHuntEntityCodes": [
+                    "wolftaming:dog-*",
+                    "wolf-*-baby-*",
+                    "deer-elk-baby-*",
+                    "strawdummy",
+                    "earthworm",
+                    "grub",
+                    "bellmini-*",
+                    "eidolon-*"
+                ],
+                "huntBredAnimals": false,
+                "huntLeashRange": 40,
+                "huntStayRange": 20,
+                "huntPatienceSeconds": 20,
+                "huntGiveUpSeconds": 120,
+                "huntPauseSeconds": 10
             },
             {
                 "code": "health",

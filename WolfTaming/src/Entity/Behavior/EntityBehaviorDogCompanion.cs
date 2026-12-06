@@ -6,6 +6,7 @@ using Vintagestory.API.Common.Entities;
 using Vintagestory.API.Config;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.Server;
+using Vintagestory.API.Util;
 using Vintagestory.GameContent;
 
 namespace WolfTaming
@@ -17,8 +18,17 @@ namespace WolfTaming
     /// </summary>
     public class EntityBehaviorDogCompanion : EntityBehavior
     {
-        private string[] huntCodesExact = Array.Empty<string>();
-        private string[] huntCodesBeginsWith = Array.Empty<string>();
+        /// <summary>Server side saved attribute: the spot a dog that was told to stay hunts around.</summary>
+        private const string HuntPostAttribute = "wolftamingHuntPost";
+
+        // What an Aggressive dog hunts on its own. All of it comes from the behavior's JSON, see Initialize.
+        private string[] huntCodes = Array.Empty<string>();
+        private string[] neverHuntCodes = Array.Empty<string>();
+        private bool huntBredAnimals;
+        private float huntLeashRange = 40f;
+        private float huntStayRange = 20f;
+        private long huntPatienceMs = 20000;
+        private long huntGiveUpMs = 120000;
 
         private float engageRange = 45f;
         private float orderRange = 60f;
@@ -33,6 +43,13 @@ namespace WolfTaming
         private long orderedUntilMs;
         private long ignoreEventsBeforeMs = long.MinValue;
         private long huntSuppressedUntilMs;
+        private readonly Dictionary<AssetLocation, bool> huntableByCode = new Dictionary<AssetLocation, bool>();
+        private readonly Dictionary<long, long> quarrySinceMs = new Dictionary<long, long>();
+        private long lastPursuedId, lastBittenId;
+        private long leashAtMs = long.MinValue;
+        private bool leashAllowsHunting;
+        private double leashX, leashY, leashZ;
+        private float leashRange;
         private long lastCombatMs = long.MinValue / 2;
         private bool recallActive;
         private long recallBlocksCombatUntilMs;
@@ -70,16 +87,23 @@ namespace WolfTaming
         {
             base.Initialize(properties, attributes);
 
-            List<string> exact = new List<string>();
-            List<string> beginsWith = new List<string>();
-            foreach (string code in attributes["huntEntityCodes"].AsArray<string>(Array.Empty<string>()))
-            {
-                if (string.IsNullOrEmpty(code)) continue;
-                if (code.EndsWith('*')) beginsWith.Add(code.Substring(0, code.Length - 1));
-                else exact.Add(code);
-            }
-            huntCodesExact = exact.ToArray();
-            huntCodesBeginsWith = beginsWith.ToArray();
+            // Hunting, the Aggressive stance. "*" may stand anywhere in a code; a code without a domain is
+            // compared with the creature's code without its domain, so "drifter-*" also fits another mod's
+            // drifters, while "wolftaming:dog-*" names this mod's dogs only.
+            //   huntEntityCodes       what is hunted; ["*"] = every creature
+            //   neverHuntEntityCodes  what is not hunted even so
+            //   huntBredAnimals       false = animals born in captivity (generation 1 and up) are spared
+            //   huntLeashRange        a following dog only hunts what is within this many blocks of its owner
+            //   huntStayRange         a dog that stays only hunts what is within this many blocks of its spot
+            //   huntPatienceSeconds   a hunt that brings no bite for this long is given up
+            //   huntGiveUpSeconds     and that animal is then left alone for this long
+            huntCodes = CodeList(attributes["huntEntityCodes"]);
+            neverHuntCodes = CodeList(attributes["neverHuntEntityCodes"]);
+            huntBredAnimals = attributes["huntBredAnimals"].AsBool(false);
+            huntLeashRange = attributes["huntLeashRange"].AsFloat(40f);
+            huntStayRange = attributes["huntStayRange"].AsFloat(20f);
+            huntPatienceMs = (long)(attributes["huntPatienceSeconds"].AsFloat(20f) * 1000);
+            huntGiveUpMs = (long)(attributes["huntGiveUpSeconds"].AsFloat(120f) * 1000);
 
             engageRange = attributes["engageRange"].AsFloat(45f);
             orderRange = attributes["orderRange"].AsFloat(60f);
@@ -88,6 +112,16 @@ namespace WolfTaming
             vanillaRecallReruns = attributes["vanillaRecallReruns"].AsBool(false);
 
             sapi = entity.World.Api as ICoreServerAPI;
+        }
+
+        private static string[] CodeList(JsonObject json)
+        {
+            List<string> codes = new List<string>();
+            foreach (string code in json.AsArray<string>(Array.Empty<string>()))
+            {
+                if (!string.IsNullOrWhiteSpace(code)) codes.Add(code.Trim());
+            }
+            return codes.ToArray();
         }
 
         public override void AfterInitialized(bool onFirstSpawn)
@@ -163,6 +197,9 @@ namespace WolfTaming
                     selfAttackers.Clear();
                     ClearOrder();
                 }
+
+                // A dog that was told to stay now stays where the call took it, so that is its post from here on.
+                if (!Following && OwnerUid != null) SetHuntPost();
                 huntSuppressedUntilMs = Math.Max(huntSuppressedUntilMs, now + huntPauseMs);
             }
             else if (task is AiTaskDogMeleeAttack || task is AiTaskDogSeekEntity)
@@ -223,10 +260,12 @@ namespace WolfTaming
         {
             get
             {
+                long now = entity.World.ElapsedMilliseconds;
                 return CombatPossible
                     && !recallActive
                     && EffectiveStance == EnumDogStance.Aggressive
-                    && entity.World.ElapsedMilliseconds >= huntSuppressedUntilMs;
+                    && now >= huntSuppressedUntilMs
+                    && HuntLeash(now);
             }
         }
 
@@ -281,20 +320,185 @@ namespace WolfTaming
             return otherOwnerUid == ownerUid || !PvpAllowed(ownerUid);
         }
 
-        private bool IsHuntSpecies(Entity e)
+        #region Hunting (Aggressive)
+
+        /// <summary>
+        /// What an Aggressive dog goes for on its own: every living land creature whose code fits
+        /// huntEntityCodes ("*" = all of them), with the exceptions below. None of this limits self-defence,
+        /// the defence of the owner or an attack order.
+        /// </summary>
+        private bool IsQuarry(Entity e, long now)
         {
-            if (e is EntityPlayer) return false;
-            string path = e.Code.Path;
-            for (int i = 0; i < huntCodesExact.Length; i++)
+            if (!IsHuntableCode(e.Code)) return false;
+
+            // People, and everything that is or can be somebody's: never on the dog's own initiative.
+            if (e is EntityPlayer || e is EntityAnimalBot) return false;
+            if (DogCommon.GetOwnerUid(e) != null || e.WatchedAttributes.GetString("guardedPlayerUid") != null) return false;
+            if (e.GetBehavior<EntityBehaviorOwnable>() != null || e.GetBehavior<EntityBehaviorCommandable>() != null) return false;
+
+            // A dog hunts on land. What swims or flies is out of its reach.
+            if (e.Properties.Habitat != EnumHabitat.Land) return false;
+
+            // Farm animals born in captivity. The herding task tells them from wild ones the same way.
+            if (!huntBredAnimals && e.WatchedAttributes.GetInt("generation", 0) > 0) return false;
+
+            // Quarry the dog has given up on is left alone for a while.
+            if (quarrySinceMs.TryGetValue(e.EntityId, out long sinceMs))
             {
-                if (path == huntCodesExact[i]) return true;
+                long age = now - sinceMs;
+                if (age > huntPatienceMs && age <= huntPatienceMs + huntGiveUpMs) return false;
             }
-            for (int i = 0; i < huntCodesBeginsWith.Length; i++)
+
+            // The leash: near the owner, or near the spot where the dog was told to stay.
+            if (!HuntLeash(now)) return false;
+            return e.Pos.SquareDistanceTo(leashX, leashY, leashZ) <= leashRange * leashRange;
+        }
+
+        private bool IsHuntableCode(AssetLocation code)
+        {
+            if (huntableByCode.TryGetValue(code, out bool known)) return known;
+
+            bool huntable = FitsAny(huntCodes, code) && !FitsAny(neverHuntCodes, code);
+            huntableByCode[code] = huntable;
+            return huntable;
+        }
+
+        private static bool FitsAny(string[] patterns, AssetLocation code)
+        {
+            for (int i = 0; i < patterns.Length; i++)
             {
-                if (path.StartsWith(huntCodesBeginsWith[i], StringComparison.Ordinal)) return true;
+                string pattern = patterns[i];
+                string text = pattern.Contains(':') ? code.Domain + ":" + code.Path : code.Path;
+                if (WildcardUtil.Match(pattern, text)) return true;
             }
             return false;
         }
+
+        /// <summary>
+        /// Works out where the dog may hunt: within huntLeashRange of its owner while it follows and the
+        /// owner is around, otherwise within huntStayRange of its post. The post is the spot where it was
+        /// told to stay, or, when a following dog's owner is not around, the spot where it stood when that
+        /// was first noticed. A hunt never takes the dog far from its post. If something else did (the
+        /// defence of its owner, an order, a rope), the dog stays where that ended, like a staying dog
+        /// always does, and that place is its post from then on. Returns false when the dog may not hunt
+        /// at all (on a rope). The answer is kept for the current millisecond.
+        /// </summary>
+        private bool HuntLeash(long now)
+        {
+            if (leashAtMs == now) return leashAllowsHunting;
+
+            if (DogCommon.IsTiedUp(entity))
+            {
+                leashAtMs = now;
+                return leashAllowsHunting = false;
+            }
+
+            EntityPlayer owner = Following ? DogCommon.PresentOwner(entity) : null;
+            if (owner != null)
+            {
+                if (entity.Attributes.HasAttribute(HuntPostAttribute)) entity.Attributes.RemoveAttribute(HuntPostAttribute);
+                leashX = owner.Pos.X;
+                leashY = owner.Pos.Y;
+                leashZ = owner.Pos.Z;
+                leashRange = huntLeashRange;
+            }
+            else
+            {
+                ITreeAttribute post = entity.Attributes.GetTreeAttribute(HuntPostAttribute) ?? SetHuntPost();
+                leashX = post.GetDouble("x");
+                leashY = post.GetDouble("y");
+                leashZ = post.GetDouble("z");
+                leashRange = huntStayRange;
+
+                double farFromPost = huntStayRange * 1.5 + 4;
+                if (entity.Pos.SquareDistanceTo(leashX, leashY, leashZ) > farFromPost * farFromPost && !IsFightingNow())
+                {
+                    SetHuntPost();
+                    leashX = entity.Pos.X;
+                    leashY = entity.Pos.Y;
+                    leashZ = entity.Pos.Z;
+                }
+            }
+            leashAtMs = now;
+            return leashAllowsHunting = true;
+        }
+
+        private ITreeAttribute SetHuntPost()
+        {
+            ITreeAttribute post = new TreeAttribute();
+            post.SetDouble("x", entity.Pos.X);
+            post.SetDouble("y", entity.Pos.Y);
+            post.SetDouble("z", entity.Pos.Z);
+            entity.Attributes[HuntPostAttribute] = post;
+            leashAtMs = long.MinValue;
+            return post;
+        }
+
+        private void ClearHuntPost()
+        {
+            entity.Attributes.RemoveAttribute(HuntPostAttribute);
+            leashAtMs = long.MinValue;
+        }
+
+        /// <summary>
+        /// Told by the pursuit when its search has picked a quarry. From here the dog has
+        /// huntPatienceSeconds to get a bite in, and that much again after every bite.
+        /// </summary>
+        public void OnHuntStarted(Entity quarry)
+        {
+            long now = entity.World.ElapsedMilliseconds;
+
+            if (quarrySinceMs.TryGetValue(quarry.EntityId, out long sinceMs) && now - sinceMs <= huntPatienceMs + huntGiveUpMs) return;
+
+            // Keep the memory small: drop what has run out, and if that is not enough, the oldest note.
+            if (quarrySinceMs.Count >= 64)
+            {
+                List<long> over = new List<long>();
+                long oldestId = 0, oldestMs = long.MaxValue;
+                foreach (var pair in quarrySinceMs)
+                {
+                    if (now - pair.Value > huntPatienceMs + huntGiveUpMs) over.Add(pair.Key);
+                    if (pair.Value < oldestMs) { oldestMs = pair.Value; oldestId = pair.Key; }
+                }
+                foreach (long id in over) quarrySinceMs.Remove(id);
+                if (quarrySinceMs.Count >= 64) quarrySinceMs.Remove(oldestId);
+            }
+            quarrySinceMs[quarry.EntityId] = now;
+        }
+
+        /// <summary>
+        /// Told by the pursuit and by the bite task whom they go for, whatever the reason. Disengage needs
+        /// it: by the time a flute call gets there, the vanilla flute has already stopped both tasks.
+        /// </summary>
+        public void OnEngaged(Entity target, bool biting)
+        {
+            if (biting) lastBittenId = target.EntityId;
+            else lastPursuedId = target.EntityId;
+        }
+
+        /// <summary>Told by the bite task when a bite has landed.</summary>
+        public void OnBiteLanded(Entity target)
+        {
+            if (quarrySinceMs.ContainsKey(target.EntityId)) quarrySinceMs[target.EntityId] = entity.World.ElapsedMilliseconds;
+        }
+
+        /// <summary>
+        /// Told by the pursuit when it drops a hunt for something more urgent. The time that fight takes
+        /// must not count as a hunt without a bite, so the next hunt for this quarry starts its clock anew.
+        /// </summary>
+        public void OnHuntPutAside(long quarryId)
+        {
+            quarrySinceMs.Remove(quarryId);
+        }
+
+        /// <summary>Gives up on this quarry now: it is not hunted again for huntGiveUpSeconds.</summary>
+        public void LeaveQuarryAlone(long quarryId)
+        {
+            if (quarryId == 0) return;
+            quarrySinceMs[quarryId] = entity.World.ElapsedMilliseconds - huntPatienceMs - 1;
+        }
+
+        #endregion
 
         private bool IsFresh(long eventMs, long now)
         {
@@ -306,7 +510,7 @@ namespace WolfTaming
         ///   Passive    - nothing.
         ///   Neutral    - whoever damaged the dog.
         ///   Protective - also whoever damaged the owner, whatever the owner hit, and ordered targets.
-        ///   Aggressive - also the configured hunt species.
+        ///   Aggressive - also every creature that <see cref="IsQuarry"/> lets it hunt.
         /// </summary>
         public EnumDogTargetReason GetTargetReason(Entity e)
         {
@@ -333,7 +537,7 @@ namespace WolfTaming
                 if (IsFresh(ownerEvents.HitByPlayerAtMs(ownerUid, e.EntityId), now)) return EnumDogTargetReason.OwnerAssist;
             }
 
-            if (stance == EnumDogStance.Aggressive && !recallActive && now >= huntSuppressedUntilMs && IsHuntSpecies(e)) return EnumDogTargetReason.Hunt;
+            if (stance == EnumDogStance.Aggressive && !recallActive && now >= huntSuppressedUntilMs && IsQuarry(e, now)) return EnumDogTargetReason.Hunt;
 
             return EnumDogTargetReason.None;
         }
@@ -368,7 +572,8 @@ namespace WolfTaming
             {
                 Entity e = entity.World.GetEntityById(id);
                 EnumDogTargetReason reason = GetTargetReason(e);
-                if (reason == EnumDogTargetReason.None) continue;
+                // An old attacker or a lapsed order may by now be nothing more than quarry. That is the search's business.
+                if (reason == EnumDogTargetReason.None || reason == EnumDogTargetReason.Hunt) continue;
 
                 float range = reason == EnumDogTargetReason.Ordered ? orderRange : engageRange;
                 double distSq = entity.Pos.SquareDistanceTo(e.Pos);
@@ -494,6 +699,10 @@ namespace WolfTaming
 
             entity.WatchedAttributes.SetBool(DogCommon.FollowAttribute, follow);
 
+            // Stay makes this spot the dog's post: an Aggressive dog hunts around it and no farther.
+            if (follow) ClearHuntPost();
+            else SetHuntPost();
+
             // The latest command wins over an earlier flute call: no automatic re-runs of that call from here
             // on. Following takes over, or the dog stays.
             recallArrived = true;
@@ -517,6 +726,7 @@ namespace WolfTaming
         {
             entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)EnumDogStance.Neutral);
             entity.WatchedAttributes.SetBool(DogCommon.FollowAttribute, true);
+            ClearHuntPost();
             Disengage(false);
         }
 
@@ -525,6 +735,7 @@ namespace WolfTaming
         {
             entity.WatchedAttributes.SetInt(DogCommon.StanceAttribute, (int)EnumDogStance.Neutral);
             entity.WatchedAttributes.SetBool(DogCommon.FollowAttribute, true);
+            ClearHuntPost();
             Disengage(false);
 
             // A call that is still under way ends with the ownership: a released dog neither keeps walking
@@ -567,7 +778,9 @@ namespace WolfTaming
 
         /// <summary>
         /// Stops the pursuit, cancels a bite that has not landed yet and forgets every grudge.
-        /// Only damage that happens after this moment can start a new fight.
+        /// Only damage that happens after this moment can start a new fight. What the dog went for last
+        /// is not hunted for a while, so an Aggressive dog that was called off or called back does not run
+        /// straight after it again.
         /// </summary>
         public void Disengage(bool pauseHunting)
         {
@@ -576,6 +789,9 @@ namespace WolfTaming
             ClearOrder();
             selfAttackers.Clear();
             ignoreEventsBeforeMs = now;
+            LeaveQuarryAlone(lastPursuedId);
+            LeaveQuarryAlone(lastBittenId);
+            lastPursuedId = lastBittenId = 0;
             if (pauseHunting) huntSuppressedUntilMs = Math.Max(huntSuppressedUntilMs, now + huntPauseMs);
 
             StopCombatTasks(0);

@@ -8,7 +8,9 @@ namespace WolfTaming
 {
     /// <summary>
     /// The vanilla pursuit, with the choice of quarry handed to <see cref="EntityBehaviorDogCompanion"/>.
-    /// Path finding, re-pathing, leaping and circling are all inherited.
+    /// Path finding, re-pathing, leaping and circling are all inherited. Two things are added for hunts
+    /// (the Aggressive stance), because a dog that may hunt every creature is nearly always on a hunt:
+    /// quarry it finds no way to is given up at once, and a hunt is dropped for anything more urgent.
     /// </summary>
     public class AiTaskDogSeekEntity : AiTaskSeekEntity
     {
@@ -50,12 +52,14 @@ namespace WolfTaming
                     e => companion.GetTargetReason(e) == EnumDogTargetReason.Hunt && CanSense(e, seekingRange),
                     EnumEntitySearchType.Creatures
                 );
+                if (target != null) companion.OnHuntStarted(target);
             }
 
             if (target == null) return false;
 
             targetEntity = target;
             targetPos = target.Pos.XYZ;
+            companion.OnEngaged(target, false);
 
             // The vanilla pursuit gives up as soon as the quarry is farther than NowSeekRange.
             double distance = entity.Pos.DistanceTo(targetPos);
@@ -86,7 +90,32 @@ namespace WolfTaming
 
         public override bool ContinueExecute(float dt)
         {
-            if (targetEntity == null || companion == null || !companion.IsValidTarget(targetEntity)) return false;
+            if (targetEntity == null || companion == null) return false;
+
+            EnumDogTargetReason reason = companion.GetTargetReason(targetEntity);
+            if (reason == EnumDogTargetReason.None) return false;
+
+            if (reason == EnumDogTargetReason.Hunt)
+            {
+                // The path search found no way to the quarry (the vanilla task then switches to circling it):
+                // a pen, a cave below, the far bank. Leave it alone and let the next search take another.
+                if (attackPattern != EnumAttackPattern.DirectAttack)
+                {
+                    companion.LeaveQuarryAlone(targetEntity.EntityId);
+                    return false;
+                }
+
+                // An attacker, the owner's fight or an order comes before a hunt. A running task is not asked
+                // again whether it should start, so the switch has to be made from here. Only for a target
+                // that ShouldExecute will take up, or the dog would drop every hunt and start none.
+                Entity urgent = companion.GetPriorityTarget();
+                if (urgent != null && urgent.EntityId != targetEntity.EntityId && CanSense(urgent, Math.Max(seekingRange * 1.5f, companion.EngageRange)))
+                {
+                    companion.OnHuntPutAside(targetEntity.EntityId);
+                    return false;
+                }
+            }
+
             return base.ContinueExecute(dt);
         }
 

@@ -310,7 +310,30 @@ namespace WolfTamingTest
             long unfedId = unfed.EntityId;
             var pupIds = dogPups.ToDictionary(k => k.Key, k => k.Value.EntityId);
             cal.Add(340f);
-            yield return Wait.For("all pups grew up after 340 h", () => Gone(partialId) && Gone(unfedId) && pupIds.Values.All(Gone), 20000);
+            // Vanilla looks every 3 seconds whether a young animal is due, and puts growing up off for as long
+            // as the adult's box would touch a block where the young one stands. A pup lying against its pen
+            // wall can therefore take longer. So watch whether the penned pup has room; if it is late, it
+            // must be for that reason, and it is then put in the middle of its pen.
+            System.Func<bool> allGrown = () => Gone(partialId) && Gone(unfedId) && pupIds.Values.All(Gone);
+            EntityProperties wildAdult = sapi.World.GetEntityType(new AssetLocation("game:wolf-eurasian-adult-female"));
+            long roomSinceMs = -1, longestRoomMs = 0;
+            long roomListener = sapi.Event.RegisterGameTickListener(dt =>
+            {
+                if (Gone(partialId)) return;
+                if (sapi.World.CollisionTester.IsColliding(sapi.World.BlockAccessor, wildAdult.SpawnCollisionBox, partial.Pos.XYZ, false)) { roomSinceMs = -1; return; }
+                long nowMs = sapi.World.ElapsedMilliseconds;
+                if (roomSinceMs < 0) roomSinceMs = nowMs;
+                longestRoomMs = Math.Max(longestRoomMs, nowMs - roomSinceMs);
+            }, 100);
+            yield return Wait.Until_(allGrown, 20000);
+            if (!Gone(partialId))
+            {
+                Check("the under-fed pup is late to grow up only because the adult has no room where it stands (vanilla rule)", longestRoomMs < 4000,
+                    "at " + P(partial.Pos) + ", longest time with room " + longestRoomMs + " ms");
+                partial.TeleportTo(new Vec3d((int)penPartial.X + 0.5, penPartial.Y, (int)penPartial.Z + 0.5));
+            }
+            yield return Wait.For("all pups grew up after 340 h", allGrown, 40000);
+            sapi.Event.UnregisterGameTickListener(roomListener);
 
             var around = sapi.World.GetEntitiesAround(home, 80, 20, e => !(e is EntityPlayer) && e is EntityAgent);
             Note("entitiesAfterGrowth", around.Select(e => Code(e) + "@" + P(e.Pos)).ToArray());
